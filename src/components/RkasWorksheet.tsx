@@ -780,36 +780,38 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   return (
     <div className="flex flex-col flex-1 min-h-0">
       {/* Toolbar */}
-      <div className="px-6 py-3.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex items-center gap-1.5">
+      <div className="px-4 py-1.5 bg-white border-b border-slate-200 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 min-w-0">
+          <div className="relative flex items-center gap-1 shrink-0">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Filter barang, kode rekening, atau kegiatan..."
-                className="w-64 h-9 pl-9 pr-3 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-900"
+                placeholder="Cari barang, rekening..."
+                aria-label="Filter barang, kode rekening, atau kegiatan"
+                className="w-44 2xl:w-56 h-8 pl-8 pr-2.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-900"
               />
             </div>
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="px-2.5 h-9 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap"
+                className="px-2 h-8 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
               >
-                Reset Filter
+                Reset
               </button>
             )}
           </div>
 
           <select
+            aria-label="Filter Standar Nasional (SNP)"
             value={snpFilter}
             onChange={(e) => setSnpFilter(e.target.value)}
-            className="h-9 px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-800"
+            className="h-8 px-2 max-w-[165px] 2xl:max-w-[210px] truncate text-xs bg-white border border-slate-300 rounded-md text-slate-800"
           >
-            <option value="ALL">Semua Standar Nasional (SNP)</option>
+            <option value="ALL">Semua SNP</option>
             {snpOptions.map((s) => (
               <option key={s.kode} value={s.kode}>
                 {s.kode} {s.nama}
@@ -821,20 +823,20 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
             type="button"
             onClick={() => setOnlyPrioritas((prev) => !prev)}
             title="Tampilkan hanya kegiatan yang berasal dari Rekomendasi Prioritas Rapor Pendidikan"
-            className={`inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 ${
               onlyPrioritas
                 ? 'bg-orange-600 text-white border-orange-700 hover:bg-orange-700'
                 : 'bg-orange-50 text-orange-900 border-orange-300 hover:bg-orange-100'
             }`}
           >
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`w-1.5 h-1.5 rounded-full ${
                 onlyPrioritas ? 'bg-white' : 'bg-orange-500'
               }`}
             />
-            <span>Hanya Rekom. Prioritas</span>
+            <span>Prioritas</span>
             <span
-              className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded ${
+              className={`px-1 py-px text-[10px] font-mono-num rounded ${
                 onlyPrioritas
                   ? 'bg-orange-800/60 text-white'
                   : 'bg-orange-200/80 text-orange-950'
@@ -844,17 +846,18 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
             </span>
           </button>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md shrink-0">
             {([
-              { id: 'ALL', label: '12 Bulan' },
-              { id: 'SEM1', label: 'Tahap 1 (Jan–Jun)' },
-              { id: 'SEM2', label: 'Tahap 2 (Jul–Des)' },
+              { id: 'ALL', label: '12 Bln', title: '12 Bulan' },
+              { id: 'SEM1', label: 'T1', title: 'Tahap 1 (Jan–Jun)' },
+              { id: 'SEM2', label: 'T2', title: 'Tahap 2 (Jul–Des)' },
             ] as const).map((tab) => (
               <button
                 type="button"
                 key={tab.id}
+                title={tab.title}
                 onClick={() => setSemesterScope(tab.id)}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
                   semesterScope === tab.id
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
@@ -866,28 +869,29 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 shrink-0">
           {role !== 'bendahara' && (
-            <span className="text-xs text-slate-600">
-              Mode {role === 'kepsek' ? 'Peninjauan Kepala Sekolah' : 'Baca-Saja Pengawas Bina'}
+            <span className="text-[11px] text-slate-600 whitespace-nowrap">
+              Mode {role === 'kepsek' ? 'Peninjauan Kepsek' : 'Baca-Saja Pengawas'}
             </span>
           )}
           {isLocked && role === 'bendahara' && (
-            <span className="text-xs font-medium text-emerald-700">
-              RKAS Sudah Disahkan (Terkunci)
+            <span className="text-[11px] font-medium text-emerald-700 whitespace-nowrap">
+              RKAS Disahkan (Terkunci)
             </span>
           )}
           {canEditAmounts && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <div className="relative">
                 <button
                   type="button"
+                  title="Reset / Hapus Kertas Kerja"
                   onClick={() => setResetMenuOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset / Hapus</span>
-                  <ChevronDown className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                  <ChevronDown className="w-3 h-3" />
                 </button>
 
                 {resetMenuOpen && (
@@ -949,26 +953,27 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                     setWorksheetNotice(res.message);
                   }}
                   title="Simpan seluruh perubahan Kertas Kerja ke Google Sheets"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-semibold text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>
                     {savingToSheets
                       ? 'Menyimpan...'
                       : hasUnsavedChanges
-                      ? 'Simpan ke Sheet*'
-                      : 'Simpan ke Sheet'}
+                      ? 'Simpan Sheet*'
+                      : 'Simpan Sheet'}
                   </span>
                 </button>
               )}
 
               <button
                 type="button"
+                title="Tambah Rincian Anggaran"
                 onClick={onOpenAddModal}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-900 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium text-white bg-blue-900 rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
               >
-                <Plus className="w-4 h-4" />
-                <span>Tambah Rincian Anggaran</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah</span>
               </button>
             </div>
           )}
@@ -976,32 +981,32 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
       </div>
 
       {onlyPrioritas && (
-        <div className="px-6 py-2 bg-orange-100 border-b border-orange-300 text-xs text-orange-950 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-1 bg-orange-100 border-b border-orange-300 text-[11px] text-orange-950 flex items-center justify-between gap-3 shrink-0">
           <span>
             Menampilkan khusus kegiatan <strong>Rekomendasi Prioritas PBD</strong> ({filteredItems.length} item)
           </span>
           <button
             type="button"
             onClick={() => setOnlyPrioritas(false)}
-            className="px-2.5 py-1 text-[11px] font-semibold bg-white border border-orange-300 text-orange-950 rounded hover:bg-orange-50"
+            className="px-2 py-0.5 text-[11px] font-semibold bg-white border border-orange-300 text-orange-950 rounded hover:bg-orange-50"
           >
-            Tampilkan Semua Kegiatan
+            Tampilkan Semua
           </button>
         </div>
       )}
 
       {activeCategoryLabel && (
-        <div className="px-6 py-2 bg-blue-50 border-b border-blue-200 text-xs text-blue-900 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-1 bg-blue-50 border-b border-blue-200 text-[11px] text-blue-900 flex items-center justify-between gap-3 shrink-0">
           <span>
-            Menampilkan rincian Kertas Kerja untuk kategori analisis: <strong>{activeCategoryLabel}</strong> ({filteredItems.length} item)
+            Kategori analisis: <strong>{activeCategoryLabel}</strong> ({filteredItems.length} item)
           </span>
           {onAnalysisCategoryFilterChange && (
             <button
               type="button"
               onClick={() => onAnalysisCategoryFilterChange('ALL')}
-              className="px-2.5 py-1 text-[11px] font-medium bg-white border border-blue-200 rounded hover:bg-blue-100"
+              className="px-2 py-0.5 text-[11px] font-medium bg-white border border-blue-200 rounded hover:bg-blue-100"
             >
-              Tampilkan Semua Kertas Kerja
+              Tampilkan Semua
             </button>
           )}
         </div>
@@ -1009,9 +1014,9 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
 
       {/* Compact Monthly Budget Proportion Monitor */}
       {filteredItems.length > 0 && (
-        <div className="px-5 py-2 bg-slate-50/80 border-b border-slate-200 shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <div className="flex flex-wrap items-center gap-3 min-w-0">
+        <div className="px-4 py-1 bg-slate-50/80 border-b border-slate-200 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 leading-tight">
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={toggleMonthlyMonitor}
@@ -1057,13 +1062,13 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
           </div>
 
           {showMonthlyMonitor && (
-            <div className="mt-1.5 grid grid-cols-6 sm:grid-cols-12 gap-1.5 items-end">
+            <div className="mt-1 grid grid-cols-6 sm:grid-cols-12 gap-1 items-end">
               {monthlyMonitor.rows.map((mRow) => {
                 const pct =
                   monthlyMonitor.maxTotal > 0
                     ? (mRow.total / monthlyMonitor.maxTotal) * 100
                     : 0;
-                const barHeight = mRow.total > 0 ? Math.max(4, Math.round(pct * 0.30)) : 2;
+                const barHeight = mRow.total > 0 ? Math.max(2, Math.round(pct * 0.14)) : 1;
                 const isSelected = monitorMonth === mRow.bulan;
                 const shortAmt =
                   mRow.total >= 1000000
@@ -1079,7 +1084,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                       setMonitorMonth((prev) => (prev === mRow.bulan ? null : mRow.bulan))
                     }
                     title={`${mRow.namaBulan}: ${formatRupiah(mRow.total)} (${mRow.activeItemCount} item) — Klik untuk lihat detail`}
-                    className={`group flex flex-col items-center px-1 py-1 rounded border transition-colors ${
+                    className={`group flex flex-col items-center px-0.5 py-0.5 rounded border transition-colors ${
                       isSelected
                         ? mRow.tahap === 1
                           ? 'bg-blue-50 border-blue-800'
@@ -1087,9 +1092,9 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                         : 'border-transparent hover:bg-white hover:border-slate-200'
                     }`}
                   >
-                    <div className="h-[32px] w-full flex items-end justify-center">
+                    <div className="h-4 w-full flex items-end justify-center">
                       <div
-                        className={`w-full max-w-[20px] rounded-t transition-all ${
+                        className={`w-full max-w-[18px] rounded-t transition-all ${
                           mRow.total === 0
                             ? 'bg-slate-200'
                             : mRow.tahap === 1
@@ -1099,12 +1104,14 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                         style={{ height: `${barHeight}px` }}
                       />
                     </div>
-                    <span className="mt-0.5 text-[10px] font-semibold text-slate-700 leading-tight">
-                      {MONTH_SHORT[mRow.bulan - 1]}
-                    </span>
-                    <span className="text-[9px] font-mono-num text-slate-500 leading-tight truncate max-w-full">
-                      {shortAmt}
-                    </span>
+                    <div className="mt-0.5 flex flex-wrap items-baseline justify-center gap-x-1 leading-normal">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        {MONTH_SHORT[mRow.bulan - 1]}
+                      </span>
+                      <span className="text-[9px] font-mono-num text-slate-500 whitespace-nowrap">
+                        {shortAmt}
+                      </span>
+                    </div>
                   </button>
                 );
               })}
@@ -1114,9 +1121,9 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
       )}
 
       {worksheetNotice && (
-        <div className="px-6 py-2.5 bg-emerald-50 border-b border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-1.5 bg-emerald-50 border-b border-emerald-200 text-xs text-emerald-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             <span>{worksheetNotice}</span>
           </div>
           <button
