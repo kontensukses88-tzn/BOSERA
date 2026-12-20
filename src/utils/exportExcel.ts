@@ -1,0 +1,637 @@
+import ExcelJS from 'exceljs';
+import { BudgetItem, SchoolProfile } from '../types/rkas';
+import {
+  MONTH_NAMES,
+  MONTH_SHORT,
+  computeMonthlyRecap,
+  computeMonthlyRecapBySnp,
+} from './rkasMath';
+import { REF_KEGIATAN_LIST } from '../data/refKegiatan';
+
+export type ExportMode = 'active' | 'template';
+
+export async function exportRkasToExcel(
+  school: SchoolProfile,
+  items: BudgetItem[],
+  mode: ExportMode = 'active'
+): Promise<void> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'SI-RKAS Sekolah 2027';
+  wb.created = new Date();
+
+  // 4 fixed columns + 12 months * 4 sub-columns + 3 summary columns = 55 columns
+  const fixedColCount = 4;
+  const subColCount = 4;
+  const firstMonthCol = fixedColCount + 1; // 5
+  const lastMonthCol = fixedColCount + 12 * subColCount; // 52
+  const sem1EndCol = fixedColCount + 6 * subColCount; // 28
+  const sem2StartCol = sem1EndCol + 1; // 29
+  const summaryStartCol = lastMonthCol + 1; // 53
+  const totalCols = lastMonthCol + 3; // 55
+
+  const ws = wb.addWorksheet(`RBK RKAS ${school.tahun_anggaran}`, {
+    views: [{ state: 'frozen', xSplit: fixedColCount, ySplit: 8 }],
+  });
+
+  // Title & Identity block
+  ws.mergeCells(1, 1, 1, fixedColCount);
+  ws.getCell(1, 1).value = `RENCANA BELANJA KEGIATAN SEKOLAH (RBK) TAHUN ANGGARAN ${school.tahun_anggaran}`;
+  ws.getCell(1, 1).font = { name: 'Calibri', size: 14, bold: true };
+  ws.getCell(1, 1).alignment = { horizontal: 'left', vertical: 'middle' };
+
+  ws.mergeCells(2, 1, 2, fixedColCount);
+  ws.getCell(2, 1).value = `Satuan Pendidikan: ${school.nama_sekolah} (NPSN: ${school.npsn}) · ${school.kecamatan}`;
+  ws.getCell(2, 1).font = { name: 'Calibri', size: 11, bold: true };
+
+  ws.mergeCells(3, 1, 3, fixedColCount);
+  ws.getCell(3, 1).value = `Sumber Dana: ${school.sumber_dana} | Pagu Tahap 1: Rp ${school.pagu_tahap_1.toLocaleString('id-ID')} | Pagu Tahap 2: Rp ${school.pagu_tahap_2.toLocaleString('id-ID')} | Total Pagu: Rp ${(school.pagu_tahap_1 + school.pagu_tahap_2).toLocaleString('id-ID')}`;
+  ws.getCell(3, 1).font = { name: 'Calibri', size: 10 };
+
+  // Row 5: Semester Group Headers
+  // Row 6: Month Headers
+  // Row 7: Sub-column Headers
+  // Row 8: AutoFilter strip
+  const fixedHeaders = [
+    'Kode Program / Anggaran',
+    'Uraian Kegiatan / Rekening / Rincian Barang',
+    'Satuan Baku',
+    'Harga Satuan (Rp)',
+  ];
+
+  fixedHeaders.forEach((title, idx) => {
+    const col = idx + 1;
+    ws.mergeCells(5, col, 7, col);
+    const cell = ws.getCell(5, col);
+    cell.value = title;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    for (let r = 5; r <= 7; r++) {
+      ws.getCell(r, col).border = {
+        top: { style: 'thin' },
+        left: { style: 'thin' },
+        bottom: { style: 'thin' },
+        right: { style: 'thin' },
+      };
+    }
+  });
+
+  // Semester 1 (Jan-Jun: 6 * 4 = 24 cols: 5..28) & Semester 2 (Jul-Des: 29..52)
+  ws.mergeCells(5, firstMonthCol, 5, sem1EndCol);
+  const sem1Header = ws.getCell(5, firstMonthCol);
+  sem1Header.value = 'SEMESTER 1 / TAHAP 1 (JANUARI - JUNI)';
+  sem1Header.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+  sem1Header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+  sem1Header.alignment = { horizontal: 'center', vertical: 'middle' };
+  for (let c = firstMonthCol; c <= sem1EndCol; c++) {
+    ws.getCell(5, c).border = {
+      top: { style: 'thin' },
+      left: { style: 'thin' },
+      bottom: { style: 'thin' },
+      right: { style: 'thin' },
+    };
+  }
+
+  ws.mergeCells(5, sem2StartCol, 5, lastMonthCol);
+  const sem2Header = ws.getCell(5, sem2StartCol);
+  sem2Header.value = 'SEMESTER 2 / TAHAP 2 (JULI - DESEMBER)';
+  sem2Header.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+  sem2Header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
+  sem2Header.alignment = { horizontal: 'center', vertical: 'middle' };
+  for (let c = sem2StartCol; c <= lastMonthCol; c++) {
+    ws.getCell(5, c).border = {
+      top: { style: 'thin' },
+      left: { style: 'thin' },
+      bottom: { style: 'thin' },
+      right: { style: 'thin' },
+    };
+  }
+
+  const subLabels = ['Vol', 'Sat', 'Cost (Rp)', 'Jumlah (Rp)'];
+  for (let m = 1; m <= 12; m++) {
+    const startCol = firstMonthCol + (m - 1) * subColCount;
+    const endCol = startCol + subColCount - 1;
+    ws.mergeCells(6, startCol, 6, endCol);
+    const mCell = ws.getCell(6, startCol);
+    mCell.value = MONTH_NAMES[m - 1].toUpperCase();
+    mCell.font = { name: 'Calibri', size: 10, bold: true };
+    mCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: m <= 6 ? 'FFDBEAFE' : 'FFD1FAE5' } };
+    mCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    for (let c = startCol; c <= endCol; c++) {
+      ws.getCell(6, c).border = {
+        top: { style: 'thin' },
+        left: { style: 'thin' },
+        bottom: { style: 'thin' },
+        right: { style: 'thin' },
+      };
+    }
+
+    subLabels.forEach((lbl, sIdx) => {
+      const c = ws.getCell(7, startCol + sIdx);
+      c.value = lbl;
+      c.font = { name: 'Calibri', size: 9, bold: true };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle' };
+      c.border = {
+        top: { style: 'thin' },
+        left: { style: 'thin' },
+        bottom: { style: 'thin' },
+        right: { style: 'thin' },
+      };
+    });
+  }
+
+  ['Total Tahap 1 (Rp)', 'Total Tahap 2 (Rp)', 'Total Tahunan (Rp)'].forEach((title, idx) => {
+    const col = summaryStartCol + idx;
+    ws.mergeCells(5, col, 7, col);
+    const cell = ws.getCell(5, col);
+    cell.value = title;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    for (let r = 5; r <= 7; r++) {
+      ws.getCell(r, col).border = {
+        top: { style: 'thin' },
+        left: { style: 'thin' },
+        bottom: { style: 'thin' },
+        right: { style: 'thin' },
+      };
+    }
+  });
+
+  // Row 8: Unmerged AutoFilter row matching reference screenshot
+  ws.getRow(5).height = 22;
+  ws.getRow(6).height = 20;
+  ws.getRow(7).height = 20;
+  ws.getRow(8).height = 18;
+  for (let c = 1; c <= totalCols; c++) {
+    const filterCell = ws.getCell(8, c);
+    const isFixedOrSummary = c <= fixedColCount || c >= summaryStartCol;
+    filterCell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: isFixedOrSummary ? 'FF0F172A' : 'FFF1F5F9' },
+    };
+    filterCell.border = {
+      top: { style: 'thin' },
+      left: { style: 'thin' },
+      bottom: { style: 'thin' },
+      right: { style: 'thin' },
+    };
+  }
+  ws.autoFilter = {
+    from: { row: 8, column: 1 },
+    to: { row: 8, column: totalCols },
+  };
+
+  // Group items hierarchically
+  const filteredItems =
+    mode === 'active' ? items.filter((i) => i.total_tahunan > 0) : items;
+
+  const snpMap = new Map<string, BudgetItem[]>();
+  filteredItems.forEach((item) => {
+    const arr = snpMap.get(item.kode_program_snp) || [];
+    arr.push(item);
+    snpMap.set(item.kode_program_snp, arr);
+  });
+
+  let rowIdx = 9;
+
+  const styleHierarchyRow = (
+    row: ExcelJS.Row,
+    level: 1 | 2 | 3 | 4 | 5 | 'kegiatan_prioritas' | 'prioritas' | 'total'
+  ) => {
+    const styles: Record<
+      1 | 2 | 3 | 4 | 5 | 'kegiatan_prioritas' | 'prioritas' | 'total',
+      { fill: string; fontColor: string; borderColor: string; bold: boolean }
+    > = {
+      1: { fill: 'FF1E3A8A', fontColor: 'FFFFFFFF', borderColor: 'FF1E40AF', bold: true }, // Program (SNP): Deep Navy + White
+      2: { fill: 'FFBFDBFE', fontColor: 'FF0F172A', borderColor: 'FF93C5FD', bold: true }, // Sub Program (Komponen): Sky Blue + Dark Slate
+      3: { fill: 'FFD1FAE5', fontColor: 'FF064E3B', borderColor: 'FFA7F3D0', bold: true }, // Kegiatan: Mint Emerald + Deep Emerald
+      kegiatan_prioritas: { fill: 'FFFDBA74', fontColor: 'FF431407', borderColor: 'FFF97316', bold: true }, // Kegiatan Prioritas PBD: Vivid Orange
+      4: { fill: 'FFE2E8F0', fontColor: 'FF1E293B', borderColor: 'FFCBD5E1', bold: true }, // Rekening Induk: Cool Slate + Dark Slate
+      5: { fill: 'FFFFFFFF', fontColor: 'FF0F172A', borderColor: 'FFE2E8F0', bold: false }, // Uraian Barang: Crisp White
+      prioritas: { fill: 'FFFFEDD5', fontColor: 'FF7C2D12', borderColor: 'FFFB923C', bold: true }, // Uraian Rekom. Prioritas PBD: Soft Orange
+      total: { fill: 'FF0F172A', fontColor: 'FFFFFFFF', borderColor: 'FF334155', bold: true }, // Grand Total: Dark Slate + White
+    };
+    const cfg = styles[level];
+    for (let colNumber = 1; colNumber <= totalCols; colNumber++) {
+      const cell = row.getCell(colNumber);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: cfg.fill } };
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        bold: cfg.bold,
+        color: { argb: cfg.fontColor },
+      };
+      cell.border = {
+        top: { style: 'thin', color: { argb: cfg.borderColor } },
+        left: { style: 'thin', color: { argb: cfg.borderColor } },
+        bottom: { style: 'thin', color: { argb: cfg.borderColor } },
+        right: { style: 'thin', color: { argb: cfg.borderColor } },
+      };
+    }
+  };
+
+  const sumPair = (list: BudgetItem[]) => ({
+    t1: list.reduce((a, b) => a + b.total_tahap_1, 0),
+    t2: list.reduce((a, b) => a + b.total_tahap_2, 0),
+    tot: list.reduce((a, b) => a + b.total_tahunan, 0),
+  });
+
+  const writeItemRow = (item: BudgetItem) => {
+    const iRow = ws.getRow(rowIdx++);
+    iRow.getCell(1).value = item.kode_rekening;
+    iRow.getCell(2).value = item.uraian_custom
+      ? `${item.nama_barang} (${item.uraian_custom})`
+      : item.nama_barang;
+    iRow.getCell(3).value = item.satuan_default;
+    iRow.getCell(4).value = item.harga_satuan;
+    for (let m = 1; m <= 12; m++) {
+      const mo = item.months[String(m)];
+      const base = firstMonthCol + (m - 1) * subColCount;
+      const activeVols = [mo?.vol_1 || 0, mo?.vol_2 || 0, mo?.vol_3 || 0].filter((v) => v > 0);
+      const effectiveVol =
+        activeVols.length > 0 ? activeVols.reduce((acc, v) => acc * v, 1) : 0;
+      iRow.getCell(base).value = effectiveVol;
+      iRow.getCell(base + 1).value = mo?.sat_1 || '';
+      iRow.getCell(base + 2).value = mo?.cost_rp || 0;
+      iRow.getCell(base + 3).value = mo?.jumlah_rp || 0;
+    }
+    iRow.getCell(summaryStartCol).value = item.total_tahap_1;
+    iRow.getCell(summaryStartCol + 1).value = item.total_tahap_2;
+    iRow.getCell(summaryStartCol + 2).value = item.total_tahunan;
+    const isPrioritas =
+      (item.uraian_custom || '').toLowerCase().includes('[pbd prioritas]') ||
+      item.id.toLowerCase().includes('pbd_prio');
+    styleHierarchyRow(iRow, isPrioritas ? 'prioritas' : 5);
+  };
+
+  if (mode === 'template') {
+    // Include all reference activities grouped by SNP -> Komponen -> Kegiatan, plus any active items beneath them
+    const kegBySnp = new Map<string, typeof REF_KEGIATAN_LIST>();
+    REF_KEGIATAN_LIST.forEach((k) => {
+      const arr = kegBySnp.get(k.kode_program_snp) || [];
+      arr.push(k);
+      kegBySnp.set(k.kode_program_snp, arr);
+    });
+
+    for (const [snpCode, kegList] of Array.from(kegBySnp.entries()).sort()) {
+      const snpItems = filteredItems.filter((i) => i.kode_program_snp === snpCode);
+      const snpSum = sumPair(snpItems);
+      const snpRow = ws.getRow(rowIdx++);
+      snpRow.getCell(1).value = snpCode;
+      snpRow.getCell(2).value = kegList[0].nama_snp;
+      snpRow.getCell(summaryStartCol).value = snpSum.t1;
+      snpRow.getCell(summaryStartCol + 1).value = snpSum.t2;
+      snpRow.getCell(summaryStartCol + 2).value = snpSum.tot;
+      styleHierarchyRow(snpRow, 1);
+
+      const kompMap = new Map<string, typeof REF_KEGIATAN_LIST>();
+      kegList.forEach((k) => {
+        const arr = kompMap.get(k.kode_komponen) || [];
+        arr.push(k);
+        kompMap.set(k.kode_komponen, arr);
+      });
+
+      for (const [kompCode, kSub] of Array.from(kompMap.entries()).sort()) {
+        const kompItems = snpItems.filter((i) => i.kode_komponen === kompCode);
+        const kompSum = sumPair(kompItems);
+        const kompRow = ws.getRow(rowIdx++);
+        kompRow.getCell(1).value = kompCode;
+        kompRow.getCell(2).value = kSub[0].nama_komponen;
+        kompRow.getCell(summaryStartCol).value = kompSum.t1;
+        kompRow.getCell(summaryStartCol + 1).value = kompSum.t2;
+        kompRow.getCell(summaryStartCol + 2).value = kompSum.tot;
+        styleHierarchyRow(kompRow, 2);
+
+        for (const keg of kSub) {
+          const kegItems = kompItems.filter((i) => i.kode_kegiatan === keg.kode_kegiatan);
+          const kegSum = sumPair(kegItems);
+          const kegRow = ws.getRow(rowIdx++);
+          kegRow.getCell(1).value = keg.kode_kegiatan;
+          kegRow.getCell(2).value = keg.uraian_kegiatan;
+          kegRow.getCell(summaryStartCol).value = kegSum.t1;
+          kegRow.getCell(summaryStartCol + 1).value = kegSum.t2;
+          kegRow.getCell(summaryStartCol + 2).value = kegSum.tot;
+          const isKegPrioritas = kegItems.some(
+            (i) =>
+              (i.uraian_custom || '').toLowerCase().includes('[pbd prioritas]') ||
+              i.id.toLowerCase().includes('pbd_prio')
+          );
+          styleHierarchyRow(kegRow, isKegPrioritas ? 'kegiatan_prioritas' : 3);
+
+          // Render active items under this kegiatan
+          const rekMap = new Map<string, BudgetItem[]>();
+          kegItems.forEach((i) => {
+            const arr = rekMap.get(i.kode_anggaran) || [];
+            arr.push(i);
+            rekMap.set(i.kode_anggaran, arr);
+          });
+          for (const [kodeAng, rItems] of Array.from(rekMap.entries()).sort()) {
+            const rSum = sumPair(rItems);
+            const rRow = ws.getRow(rowIdx++);
+            rRow.getCell(1).value = kodeAng;
+            rRow.getCell(2).value = rItems[0].nama_rekening_induk;
+            rRow.getCell(summaryStartCol).value = rSum.t1;
+            rRow.getCell(summaryStartCol + 1).value = rSum.t2;
+            rRow.getCell(summaryStartCol + 2).value = rSum.tot;
+            styleHierarchyRow(rRow, 4);
+
+            for (const item of rItems) {
+              writeItemRow(item);
+            }
+          }
+        }
+      }
+    }
+  } else {
+    for (const [snpCode, snpItems] of Array.from(snpMap.entries()).sort()) {
+      const snpSum = sumPair(snpItems);
+      const snpRow = ws.getRow(rowIdx++);
+      snpRow.getCell(1).value = snpCode;
+      snpRow.getCell(2).value = snpItems[0].nama_snp;
+      snpRow.getCell(summaryStartCol).value = snpSum.t1;
+      snpRow.getCell(summaryStartCol + 1).value = snpSum.t2;
+      snpRow.getCell(summaryStartCol + 2).value = snpSum.tot;
+      styleHierarchyRow(snpRow, 1);
+
+      const kompMap = new Map<string, BudgetItem[]>();
+      snpItems.forEach((i) => {
+        const arr = kompMap.get(i.kode_komponen) || [];
+        arr.push(i);
+        kompMap.set(i.kode_komponen, arr);
+      });
+
+      for (const [kompCode, kompItems] of Array.from(kompMap.entries()).sort()) {
+        const kompSum = sumPair(kompItems);
+        const kompRow = ws.getRow(rowIdx++);
+        kompRow.getCell(1).value = kompCode;
+        kompRow.getCell(2).value = kompItems[0].nama_komponen;
+        kompRow.getCell(summaryStartCol).value = kompSum.t1;
+        kompRow.getCell(summaryStartCol + 1).value = kompSum.t2;
+        kompRow.getCell(summaryStartCol + 2).value = kompSum.tot;
+        styleHierarchyRow(kompRow, 2);
+
+        const kegMap = new Map<string, BudgetItem[]>();
+        kompItems.forEach((i) => {
+          const arr = kegMap.get(i.kode_kegiatan) || [];
+          arr.push(i);
+          kegMap.set(i.kode_kegiatan, arr);
+        });
+
+        for (const [kegCode, kegItems] of Array.from(kegMap.entries()).sort()) {
+          const kegSum = sumPair(kegItems);
+          const kegRow = ws.getRow(rowIdx++);
+          kegRow.getCell(1).value = kegCode;
+          kegRow.getCell(2).value = kegItems[0].uraian_kegiatan;
+          kegRow.getCell(summaryStartCol).value = kegSum.t1;
+          kegRow.getCell(summaryStartCol + 1).value = kegSum.t2;
+          kegRow.getCell(summaryStartCol + 2).value = kegSum.tot;
+          const isKegPrioritas = kegItems.some(
+            (i) =>
+              (i.uraian_custom || '').toLowerCase().includes('[pbd prioritas]') ||
+              i.id.toLowerCase().includes('pbd_prio')
+          );
+          styleHierarchyRow(kegRow, isKegPrioritas ? 'kegiatan_prioritas' : 3);
+
+          const rekMap = new Map<string, BudgetItem[]>();
+          kegItems.forEach((i) => {
+            const arr = rekMap.get(i.kode_anggaran) || [];
+            arr.push(i);
+            rekMap.set(i.kode_anggaran, arr);
+          });
+
+          for (const [kodeAng, rItems] of Array.from(rekMap.entries()).sort()) {
+            const rSum = sumPair(rItems);
+            const rRow = ws.getRow(rowIdx++);
+            rRow.getCell(1).value = kodeAng;
+            rRow.getCell(2).value = rItems[0].nama_rekening_induk;
+            rRow.getCell(summaryStartCol).value = rSum.t1;
+            rRow.getCell(summaryStartCol + 1).value = rSum.t2;
+            rRow.getCell(summaryStartCol + 2).value = rSum.tot;
+            styleHierarchyRow(rRow, 4);
+
+            for (const item of rItems) {
+              writeItemRow(item);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Grand total row
+  const grand = sumPair(filteredItems);
+  const grandRow = ws.getRow(rowIdx++);
+  grandRow.getCell(2).value = `TOTAL RENCANA BELANJA KEGIATAN SEKOLAH (TAHUN ANGGARAN ${school.tahun_anggaran})`;
+  grandRow.getCell(summaryStartCol).value = grand.t1;
+  grandRow.getCell(summaryStartCol + 1).value = grand.t2;
+  grandRow.getCell(summaryStartCol + 2).value = grand.tot;
+  styleHierarchyRow(grandRow, 'total');
+
+  // Signature block (3 columns)
+  rowIdx += 2;
+  const sigTop = rowIdx;
+  ws.getCell(sigTop, 1).value = `Telah diverifikasi\nTanggal ${school.tgl_verifikasi || '[DD Month YYYY]'}\nPengawas Bina`;
+  ws.getCell(sigTop, 2).value = `Mengetahui,\nKepala Sekolah,`;
+  ws.getCell(sigTop, 4).value = `Bendahara,`;
+
+  ws.getCell(sigTop + 4, 1).value = `${school.nama_pengawas || '[Nama Pengawas Bina]'}\nNIP. ${school.nip_pengawas || '[NIP Pengawas]'}`;
+  ws.getCell(sigTop + 4, 2).value = `${school.nama_kepsek || '[Nama Kepala Sekolah]'}\nNIP. ${school.nip_kepsek || '[NIP Kepala Sekolah]'}`;
+  ws.getCell(sigTop + 4, 4).value = `${school.nama_bendahara || '[Nama Bendahara]'}\nNIP. ${school.nip_bendahara || '[NIP Bendahara]'}`;
+
+  // Column widths & currency number format
+  ws.getColumn(1).width = 26;
+  ws.getColumn(2).width = 52;
+  ws.getColumn(3).width = 14;
+  ws.getColumn(4).width = 18;
+  ws.getColumn(4).numFmt = '#,##0';
+  for (let c = firstMonthCol; c <= lastMonthCol; c++) {
+    const offset = (c - firstMonthCol) % subColCount;
+    if (offset === 0) {
+      ws.getColumn(c).width = 8;
+      ws.getColumn(c).numFmt = '#,##0';
+    } else if (offset === 1) {
+      ws.getColumn(c).width = 12;
+    } else if (offset === 2) {
+      ws.getColumn(c).width = 14;
+      ws.getColumn(c).numFmt = '#,##0';
+    } else {
+      ws.getColumn(c).width = 15;
+      ws.getColumn(c).numFmt = '#,##0';
+    }
+  }
+  [summaryStartCol, summaryStartCol + 1, summaryStartCol + 2].forEach((c) => {
+    ws.getColumn(c).width = 20;
+    ws.getColumn(c).numFmt = '#,##0';
+  });
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `RBK_RKAS_${school.tahun_anggaran}_${school.npsn}_${mode === 'active' ? 'Aktif' : 'Lengkap'}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export async function exportMonthlyRecapToExcel(
+  school: SchoolProfile,
+  items: BudgetItem[],
+  activeSumberDana: string
+): Promise<void> {
+  const scopedItems =
+    activeSumberDana === 'ALL'
+      ? items
+      : items.filter((it) => it.sumber_dana === activeSumberDana);
+
+  const monthlyRows = computeMonthlyRecap(scopedItems);
+  const snpRows = computeMonthlyRecapBySnp(scopedItems);
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'SI-RKAS Sekolah 2027';
+  wb.created = new Date();
+
+  // Sheet 1: Rekap Bulanan per Jenis Belanja
+  const ws1 = wb.addWorksheet('Rekap Bulanan (Jan-Des)');
+  ws1.mergeCells(1, 1, 1, 8);
+  ws1.getCell(1, 1).value = `REKAPITULASI BULANAN RKAS TAHUN ANGGARAN ${school.tahun_anggaran}`;
+  ws1.getCell(1, 1).font = { name: 'Calibri', size: 13, bold: true };
+
+  ws1.mergeCells(2, 1, 2, 8);
+  ws1.getCell(2, 1).value = `${school.nama_sekolah} (NPSN: ${school.npsn}) · Sumber Dana: ${
+    activeSumberDana === 'ALL' ? 'Semua Sumber Dana' : activeSumberDana
+  }`;
+  ws1.getCell(2, 1).font = { name: 'Calibri', size: 10 };
+
+  const headers1 = [
+    'Bulan',
+    'Tahap',
+    'Item Aktif',
+    'Belanja Pegawai (5.1.01)',
+    'Barang & Jasa (5.1.02)',
+    'Belanja Modal (5.2)',
+    'Total Bulan Ini',
+    'Akumulasi Tahunan',
+  ];
+  const headerRow1 = ws1.getRow(4);
+  headers1.forEach((h, i) => {
+    const cell = headerRow1.getCell(i + 1);
+    cell.value = h;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    cell.alignment = { horizontal: i >= 2 ? 'right' : 'left', vertical: 'middle' };
+  });
+
+  let r1 = 5;
+  const pushSummaryRow = (
+    label: string,
+    tahapLabel: string,
+    subset: typeof monthlyRows,
+    fillHex: string
+  ) => {
+    const row = ws1.getRow(r1++);
+    row.getCell(1).value = label;
+    row.getCell(2).value = tahapLabel;
+    row.getCell(3).value = subset.reduce((a, b) => a + b.activeItemCount, 0);
+    row.getCell(4).value = subset.reduce((a, b) => a + b.pegawai, 0);
+    row.getCell(5).value = subset.reduce((a, b) => a + b.barjas, 0);
+    row.getCell(6).value = subset.reduce((a, b) => a + b.modal, 0);
+    row.getCell(7).value = subset.reduce((a, b) => a + b.total, 0);
+    row.getCell(8).value = subset[subset.length - 1]?.akumulasiTahunan || 0;
+    for (let c = 1; c <= 8; c++) {
+      row.getCell(c).font = { name: 'Calibri', size: 10, bold: true };
+      row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillHex } };
+      if (c >= 4) row.getCell(c).numFmt = '#,##0';
+    }
+  };
+
+  monthlyRows.forEach((mRow) => {
+    const row = ws1.getRow(r1++);
+    row.getCell(1).value = mRow.namaBulan;
+    row.getCell(2).value = `Tahap ${mRow.tahap}`;
+    row.getCell(3).value = mRow.activeItemCount;
+    row.getCell(4).value = mRow.pegawai;
+    row.getCell(5).value = mRow.barjas;
+    row.getCell(6).value = mRow.modal;
+    row.getCell(7).value = mRow.total;
+    row.getCell(8).value = mRow.akumulasiTahunan;
+    for (let c = 4; c <= 8; c++) row.getCell(c).numFmt = '#,##0';
+
+    if (mRow.bulan === 6) {
+      pushSummaryRow('Subtotal Tahap 1 (Jan–Jun)', 'Tahap 1', monthlyRows.slice(0, 6), 'FFEFF6FF');
+    } else if (mRow.bulan === 12) {
+      pushSummaryRow('Subtotal Tahap 2 (Jul–Des)', 'Tahap 2', monthlyRows.slice(6, 12), 'FFECFDF5');
+    }
+  });
+
+  pushSummaryRow('TOTAL KESELURUHAN TAHUNAN', 'Jan–Des', monthlyRows, 'FFE2E8F0');
+
+  [18, 12, 12, 22, 22, 22, 22, 22].forEach((w, idx) => {
+    ws1.getColumn(idx + 1).width = w;
+  });
+
+  // Sheet 2: Matriks Bulanan per SNP
+  const ws2 = wb.addWorksheet('Matriks SNP Bulanan');
+  ws2.mergeCells(1, 1, 1, 17);
+  ws2.getCell(1, 1).value = `MATRIKS BELANJA BULANAN PER SNP TA ${school.tahun_anggaran}`;
+  ws2.getCell(1, 1).font = { name: 'Calibri', size: 13, bold: true };
+
+  const headers2 = [
+    'Kode SNP',
+    'Standar Nasional Pendidikan',
+    ...MONTH_SHORT,
+    'Tahap 1',
+    'Tahap 2',
+    'Total Tahunan',
+  ];
+  const headerRow2 = ws2.getRow(3);
+  headers2.forEach((h, i) => {
+    const cell = headerRow2.getCell(i + 1);
+    cell.value = h;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    cell.alignment = { horizontal: i >= 2 ? 'right' : 'left', vertical: 'middle' };
+  });
+
+  let r2 = 4;
+  snpRows.forEach((s) => {
+    const row = ws2.getRow(r2++);
+    row.getCell(1).value = s.kode_program_snp;
+    row.getCell(2).value = s.nama_snp;
+    s.months.forEach((val, idx) => {
+      row.getCell(3 + idx).value = val;
+      row.getCell(3 + idx).numFmt = '#,##0';
+    });
+    row.getCell(15).value = s.tahap_1;
+    row.getCell(16).value = s.tahap_2;
+    row.getCell(17).value = s.total;
+    [15, 16, 17].forEach((c) => {
+      row.getCell(c).numFmt = '#,##0';
+      row.getCell(c).font = { name: 'Calibri', size: 10, bold: true };
+    });
+  });
+
+  ws2.getColumn(1).width = 12;
+  ws2.getColumn(2).width = 42;
+  for (let c = 3; c <= 17; c++) ws2.getColumn(c).width = 15;
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Rekap_Bulanan_RKAS_${school.tahun_anggaran}_${school.npsn}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

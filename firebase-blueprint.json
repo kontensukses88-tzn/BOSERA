@@ -1,0 +1,815 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Profil pengguna sistem RKAS beserta peran akses.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["bendahara", "kepsek", "pengawas"]
+        },
+        "nip": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "schoolId", "createdAt", "updatedAt"]
+    },
+    "SchoolProfile": {
+      "title": "SchoolProfile",
+      "description": "Master profil satuan pendidikan, pagu penerimaan tahap 1 & 2, pejabat pengesahan, dan status verifikasi/pengesahan.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tahun_anggaran": {
+          "type": "number"
+        },
+        "npsn": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "nama_sekolah": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "kecamatan": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "sumber_dana": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "sumber_dana_list": {
+          "type": "array"
+        },
+        "pagu_tahap_1": {
+          "type": "number"
+        },
+        "pagu_tahap_2": {
+          "type": "number"
+        },
+        "nama_kepsek": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "nip_kepsek": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "nama_bendahara": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "nip_bendahara": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "nama_pengawas": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "nip_pengawas": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "tgl_verifikasi": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status_verifikasi": {
+          "type": "string",
+          "enum": ["belum", "revisi", "terverifikasi"]
+        },
+        "catatan_verifikasi": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status_pengesahan": {
+          "type": "string",
+          "enum": ["draft", "diajukan", "disetujui"]
+        },
+        "tgl_pengesahan": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "catalog_prefs": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "tahun_anggaran",
+        "npsn",
+        "nama_sekolah",
+        "kecamatan",
+        "sumber_dana",
+        "pagu_tahap_1",
+        "pagu_tahap_2",
+        "status_verifikasi",
+        "status_pengesahan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SchoolMember": {
+      "title": "SchoolMember",
+      "description": "Hak akses peran tambahan pada sebuah sekolah (Bendahara, Kepala Sekolah, Pengawas Bina).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["bendahara", "kepsek", "pengawas"]
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "addedBy", "createdAt"]
+    },
+    "BudgetItem": {
+      "title": "BudgetItem",
+      "description": "Rincian mata anggaran RKAS Level 1-5 beserta distribusi volume bulanan 1..12 dan catatan revisi.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kegiatan_id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "kode_program_snp": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "nama_snp": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "kode_komponen": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "nama_komponen": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "kode_kegiatan": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "kode_penggunaan": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "uraian_kegiatan": {
+          "type": "string",
+          "maxLength": 350
+        },
+        "kode_rekening": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "nama_rekening_induk": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "kode_anggaran": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "barang_id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "kategori": {
+          "type": "string",
+          "enum": ["BARJAS", "MODAL"]
+        },
+        "nama_barang": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "uraian_custom": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "satuan_default": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "harga_satuan": {
+          "type": "number"
+        },
+        "sumber_dana": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "months": {
+          "type": "object"
+        },
+        "total_tahap_1": {
+          "type": "number"
+        },
+        "total_tahap_2": {
+          "type": "number"
+        },
+        "total_tahunan": {
+          "type": "number"
+        },
+        "catatan_revisi": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status_revisi": {
+          "type": "string",
+          "enum": ["none", "perlu_revisi", "disetujui"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "schoolId",
+        "ownerUid",
+        "kegiatan_id",
+        "kode_program_snp",
+        "nama_snp",
+        "kode_komponen",
+        "nama_komponen",
+        "kode_kegiatan",
+        "kode_penggunaan",
+        "uraian_kegiatan",
+        "kode_rekening",
+        "nama_rekening_induk",
+        "kode_anggaran",
+        "barang_id",
+        "kategori",
+        "nama_barang",
+        "satuan_default",
+        "harga_satuan",
+        "sumber_dana",
+        "months",
+        "total_tahap_1",
+        "total_tahap_2",
+        "total_tahunan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomRef": {
+      "title": "CustomRef",
+      "description": "Referensi barang/jasa/modal atau kegiatan tambahan yang dikelola Bendahara.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "refType": {
+          "type": "string",
+          "enum": ["BARJAS", "MODAL"]
+        },
+        "id_barang": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "kode_rekening": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "nama_rekening_induk": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "nama_barang": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "satuan_default": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "harga_satuan": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "schoolId",
+        "ownerUid",
+        "refType",
+        "id_barang",
+        "kode_rekening",
+        "nama_rekening_induk",
+        "nama_barang",
+        "satuan_default",
+        "harga_satuan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CatalogChunk": {
+      "title": "CatalogChunk",
+      "description": "Batch katalog barang/jasa atau modal yang diunggah dari berkas Excel (maksimal 500 item per dokumen).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kategori": {
+          "type": "string",
+          "enum": ["BARJAS", "MODAL", "CAMPURAN"]
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "chunkIndex": {
+          "type": "number"
+        },
+        "totalChunks": {
+          "type": "number"
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "schoolId",
+        "ownerUid",
+        "kategori",
+        "fileName",
+        "chunkIndex",
+        "totalChunks",
+        "itemCount",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "KegiatanChunk": {
+      "title": "KegiatanChunk",
+      "description": "Batch referensi kegiatan ARKAS yang diunggah dari berkas Excel untuk memperbarui atau menambah kegiatan sekolah (maksimal 500 item per dokumen).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["MERGE", "REPLACE_ALL"]
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "chunkIndex": {
+          "type": "number"
+        },
+        "totalChunks": {
+          "type": "number"
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "schoolId",
+        "ownerUid",
+        "mode",
+        "fileName",
+        "chunkIndex",
+        "totalChunks",
+        "itemCount",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HonorEntry": {
+      "title": "HonorEntry",
+      "description": "Rincian analisis honorarium 4 kelompok (Guru ber-NUPTK, Tendik, Penunjang, ASN P3K-PW) yang tersinkron ke kertas kerja RKAS.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kelompok": {
+          "type": "string",
+          "enum": ["guru_nuptk", "tendik", "penunjang", "p3k_pw"]
+        },
+        "nama": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "nuptk": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "jabatan": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "honor_per_bulan": {
+          "type": "number"
+        },
+        "honor_per_tahun": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "schoolId",
+        "ownerUid",
+        "kelompok",
+        "nama",
+        "nuptk",
+        "jabatan",
+        "honor_per_bulan",
+        "honor_per_tahun",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UlanganEntry": {
+      "title": "UlanganEntry",
+      "description": "Rincian analisis kegiatan ulangan harian dengan rumus (jumlah siswa x lembar x jumlah pelajaran x harga) yang tersinkron ke kertas kerja RKAS.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kelas": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "jumlah_siswa": {
+          "type": "number"
+        },
+        "lembar": {
+          "type": "number"
+        },
+        "jumlah_pelajaran": {
+          "type": "number"
+        },
+        "harga": {
+          "type": "number"
+        },
+        "bulan_aktif": {
+          "type": "array"
+        },
+        "total_per_kegiatan": {
+          "type": "number"
+        },
+        "total_tahunan": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "schoolId",
+        "ownerUid",
+        "kelas",
+        "jumlah_siswa",
+        "lembar",
+        "jumlah_pelajaran",
+        "harga",
+        "bulan_aktif",
+        "total_per_kegiatan",
+        "total_tahunan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RaporPbdDoc": {
+      "title": "RaporPbdDoc",
+      "description": "Dokumen chunked data Rapor Pendidikan & PBD (metadata, 2.1 Rekomendasi Keseluruhan, 2.2 Rekomendasi Prioritas, 3. Lembar Kerja RKJP, dan 4. Lembar Kerja ARKAS / RKT).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "section": {
+          "type": "string",
+          "enum": ["meta", "rekom_keseluruhan", "rekom_prioritas", "rkjp", "rkt"]
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "tahunRapor": {
+          "type": "number"
+        },
+        "chunkIndex": {
+          "type": "number"
+        },
+        "totalChunks": {
+          "type": "number"
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array"
+        },
+        "metaInfo": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "schoolId",
+        "ownerUid",
+        "section",
+        "fileName",
+        "tahunRapor",
+        "chunkIndex",
+        "totalChunks",
+        "itemCount",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Profil pengguna & peran RBAC (terisolasi per pemilik/admin)."
+    },
+    "/schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/SchoolProfile" },
+      "description": "Profil satuan pendidikan, pagu penerimaan, dan status verifikasi/pengesahan RKAS."
+    },
+    "/schools/{schoolId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/SchoolMember" },
+      "description": "Daftar anggota yang memiliki hak akses (Kepsek, Pengawas, Bendahara) pada sekolah."
+    },
+    "/schools/{schoolId}/budget_items/{itemId}": {
+      "schema": { "$ref": "#/entities/BudgetItem" },
+      "description": "Rincian item anggaran 5 tingkat dan distribusi 12 bulan untuk sekolah."
+    },
+    "/schools/{schoolId}/custom_refs/{refId}": {
+      "schema": { "$ref": "#/entities/CustomRef" },
+      "description": "Data master referensi tambahan yang diperbarui oleh Bendahara Sekolah."
+    },
+    "/schools/{schoolId}/catalog_chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/CatalogChunk" },
+      "description": "Batch katalog barang/jasa dan belanja modal hasil unggah Excel Bendahara."
+    },
+    "/schools/{schoolId}/kegiatan_chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/KegiatanChunk" },
+      "description": "Batch referensi kegiatan ARKAS hasil unggah Excel Bendahara untuk pembaruan dan penambahan kegiatan."
+    },
+    "/schools/{schoolId}/honor_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/HonorEntry" },
+      "description": "Daftar rincian analisis honorarium 4 kelompok yang terhubung ke Kertas Kerja RKAS."
+    },
+    "/schools/{schoolId}/ulangan_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/UlanganEntry" },
+      "description": "Daftar rincian analisis kegiatan ulangan harian (jumlah siswa x lembar x jumlah pelajaran x harga) yang terhubung ke Kertas Kerja RKAS."
+    },
+    "/schools/{schoolId}/rapor_pbd/{docId}": {
+      "schema": { "$ref": "#/entities/RaporPbdDoc" },
+      "description": "Data hasil unggahan Excel Rapor Pendidikan & PBD (rekomendasi keseluruhan, rekomendasi prioritas, RKJP, dan RKT/ARKAS)."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "SI-RKAS 2027",
+  "description": "Aplikasi Penyusunan Rencana Kegiatan dan Anggaran Sekolah (RKAS) Tahun Anggaran 2027 berbasis referensi ARKAS 4 dan Katalog Rekening Belanja Barang/Jasa serta Belanja Modal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

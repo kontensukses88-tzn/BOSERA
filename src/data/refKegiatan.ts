@@ -1,0 +1,227 @@
+import { RefKegiatan } from '../types/rkas';
+
+interface SnpDef {
+  kode: string;
+  nama: string;
+}
+
+export const SNP_LIST: SnpDef[] = [
+  { kode: '02.', nama: 'Pengembangan Standar Isi' },
+  { kode: '03.', nama: 'Pengembangan Standar Proses' },
+  { kode: '04.', nama: 'Pengembangan Pendidik dan Tenaga Kependidikan' },
+  { kode: '05.', nama: 'Pengembangan Sarana dan Prasarana Sekolah' },
+  { kode: '06.', nama: 'Pengembangan Standar Pengelolaan' },
+  { kode: '07.', nama: 'Pengembangan Standar Pembiayaan' },
+  { kode: '08.', nama: 'Pengembangan dan Implementasi Sistem Penilaian' },
+];
+
+export const KOMPONEN_BOSP_LIST = [
+  { kode: '01', nama: 'Penerimaan Peserta Didik Baru' },
+  { kode: '02', nama: 'Pengembangan Perpustakaan' },
+  { kode: '03', nama: 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler' },
+  { kode: '04', nama: 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran' },
+  { kode: '05', nama: 'Pelaksanaan Administrasi Kegiatan Sekolah' },
+  { kode: '06', nama: 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan' },
+  { kode: '07', nama: 'Pembiayaan Langganan Daya dan Jasa' },
+  { kode: '08', nama: 'Pemeliharaan Sarana dan Prasarana Sekolah' },
+  { kode: '09', nama: 'Penyediaan Alat Multi Media Pembelajaran' },
+  { kode: '10', nama: 'Penyelenggaraan Kegiatan Peningkatan Kompetensi / UKS & Gizi' },
+  { kode: '11', nama: 'Penyelenggaraan Kegiatan Dukungan Manajemen Sekolah' },
+  { kode: '12', nama: 'Pembayaran Honor' },
+] as const;
+
+type SeedActivity = [string, string, string, string]; // [kode_kegiatan, kode_penggunaan, nama_komponen, uraian_kegiatan]
+
+const RAW_ARKAS_ACTIVITIES: SeedActivity[] = [
+  // 02. Pengembangan Standar Isi (16 entries)
+  ['02.02.01.', '02', 'Pengembangan Perpustakaan', 'Kegiatan Pemberdayaan Perpustakaan Terutama Untuk Pengembangan Minat Baca Peserta Didik'],
+  ['02.02.02.', '02', 'Pengembangan Perpustakaan', 'Penyusunan Program Kerja Perpustakaan dan Katalogisasi Buku Digital'],
+  ['02.03.01.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyusunan Kurikulum Satuan Pendidikan (KSP) dan Alur Tujuan Pembelajaran'],
+  ['02.03.02.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyusunan Silabus, Modul Ajar, dan Perangkat Pembelajaran Kurikulum Merdeka'],
+  ['02.03.03.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyusunan Program Tahunan, Program Semester, dan Kalender Pendidikan Sekolah'],
+  ['02.03.04.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pengembangan Modul Projek Penguatan Profil Pelajar Pancasila (P5)'],
+  ['02.03.05.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyusunan Program Pembelajaran Muatan Lokal Bahasa Sunda dan Budaya Daerah'],
+  ['02.03.06.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Workshop Penyelarasan Capaian Pembelajaran dan Struktur Kurikulum Sekolah'],
+  ['02.03.07.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyusunan Jadwal Pelajaran, Pembagian Tugas Mengajar, dan Beban Kerja Guru'],
+  ['02.03.08.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pengembangan Bahan Ajar Literasi dan Numerasi Terintegrasi Lintas Mata Pelajaran'],
+  ['02.03.09.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyusunan Program Layanan Pendidikan Inklusif dan Pendampingan Anak Berkebutuhan Khusus'],
+  ['02.03.10.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pengembangan Program Pembiasaan Positif dan Penguatan Pendidikan Karakter'],
+  ['02.05.01.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyusunan Dokumen Review dan Revisi Kurikulum Tingkat Satuan Pendidikan'],
+  ['02.05.02.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penggandaan Dokumen Kurikulum, Panduan Akademik, dan Tata Tertib Peserta Didik'],
+  ['02.06.01.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Bimbingan Teknis Telaah Kurikulum Merdeka dan Penyusunan Perangkat Ajar'],
+  ['02.06.02.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'IHT Pengembangan Media Ajar Digital Berbasis Konten Lokal Sekolah'],
+
+  // 03. Pengembangan Standar Proses (34 entries)
+  ['03.01.01.', '01', 'Penerimaan Peserta Didik Baru', 'Pelaksanaan Pendaftaran Peserta Didik Baru (PPDB/SPMB) Daring dan Luring'],
+  ['03.01.02.', '01', 'Penerimaan Peserta Didik Baru', 'Pendataan Ulang Peserta Didik Baru dan Verifikasi Berkas Administrasi Siswa'],
+  ['03.01.03.', '01', 'Penerimaan Peserta Didik Baru', 'Pengadaan Formulir, Spanduk Informasi, dan Perlengkapan Sekretariat PPDB'],
+  ['03.01.04.', '01', 'Penerimaan Peserta Didik Baru', 'Pelaksanaan Masa Pengenalan Lingkungan Sekolah (MPLS) Bagi Peserta Didik Baru'],
+  ['03.01.05.', '01', 'Penerimaan Peserta Didik Baru', 'Publikasi dan Sosialisasi Penerimaan Peserta Didik Baru ke Masyarakat Sekitar'],
+  ['03.02.01.', '02', 'Pengembangan Perpustakaan', 'Pengelolaan Pojok Baca Kelas dan Sirkulasi Buku Bacaan Siswa'],
+  ['03.02.02.', '02', 'Pengembangan Perpustakaan', 'Pelaksanaan Program Gerakan Literasi Sekolah (GLS) dan Lomba Resensi Buku'],
+  ['03.03.01.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyelenggaraan Kegiatan Pembelajaran Aktif, Inovatif, Kreatif, dan Menyenangkan'],
+  ['03.03.02.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Kegiatan Ekstrakurikuler Kepramukaan (Gudep Sekolah)'],
+  ['03.03.03.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Kegiatan Ekstrakurikuler Olahraga (Atletik, Sepak Bola, Bola Voli, Renang)'],
+  ['03.03.04.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Kegiatan Ekstrakurikuler Seni Budaya, Tari Tradisional, Angklung, dan Paduan Suara'],
+  ['03.03.05.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Kegiatan Ekstrakurikuler Keagamaan, Baca Tulis Al-Quran, dan Pesantren Kilat'],
+  ['03.03.06.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Kegiatan Ekstrakurikuler Palang Merah Remaja (PMR) dan Dokter Kecil'],
+  ['03.03.07.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyelenggaraan Kegiatan Lomba Akademik (OSN, LCC, Siswa Berprestasi)'],
+  ['03.03.08.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyelenggaraan Kegiatan Lomba Non-Akademik (FLS2N, O2SN, FTBI, Pentas PAI)'],
+  ['03.03.09.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Pembelajaran Projek Penguatan Profil Pelajar Pancasila (Gelar Karya P5)'],
+  ['03.03.10.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Pembelajaran Remedial dan Pengayaan Bagi Peserta Didik'],
+  ['03.03.11.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pengadaan Alat Peraga Pembelajaran IPA, IPS, Matematika, dan Bahasa'],
+  ['03.03.12.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pengadaan Bahan Praktik Keterampilan, Seni Rupa, dan Prakarya Siswa'],
+  ['03.03.13.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Pembelajaran Luar Kelas / Outing Class Edukatif'],
+  ['03.03.14.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyelenggaraan Kegiatan Peringatan Hari Besar Nasional dan Keagamaan di Sekolah'],
+  ['03.03.15.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Program Anti-Perundungan, Pencegahan Kekerasan, dan Sekolah Ramah Anak'],
+  ['03.03.16.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Program Adiwiyata, Kebun Sekolah, dan Pengelolaan Sampah Mandiri'],
+  ['03.03.17.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pengadaan Alat Tulis Habis Pakai Pembelajaran Kelas dan Spidol Papan Tulis'],
+  ['03.03.18.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Kegiatan Ekstrakurikuler Pencak Silat dan Bela Diri Tradisional'],
+  ['03.03.19.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pelaksanaan Kegiatan Ekstrakurikuler Teknologi Informasi dan Komunikasi (TIK) / Coding Dasar'],
+  ['03.03.20.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Pembinaan Tim Lomba Cerdas Cermat dan Olimpiade Sains Tingkat Kecamatan/Kabupaten'],
+  ['03.03.21.', '03', 'Pelaksanaan Kegiatan Pembelajaran dan Ekstrakurikuler', 'Penyelenggaraan Program Bimbingan Konseling dan Pembinaan Karakter Peserta Didik'],
+  ['03.05.01.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengisian dan Pemutakhiran Data Pokok Pendidikan (Dapodik) dan Absensi Siswa'],
+  ['03.05.02.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pelaksanaan Kegiatan Usaha Kesehatan Sekolah (UKS), Pemeriksaan Kesehatan, dan P3K'],
+  ['03.05.03.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyediaan Makanan Tambahan Gizi Anak Sekolah dan Kampanye Sekolah Sehat'],
+  ['03.05.04.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyelenggaraan Rapat Koordinasi Wali Murid dan Komite Kelas'],
+  ['03.10.01.', '10', 'Penyelenggaraan Kegiatan Peningkatan Kompetensi / UKS & Gizi', 'Pengadaan Obat-Obatan Ringan UKS, Antiseptik, dan Alat Ukur Tinggi/Berat Badan'],
+  ['03.10.02.', '10', 'Penyelenggaraan Kegiatan Peningkatan Kompetensi / UKS & Gizi', 'Pelaksanaan Program Imunisasi Anak Sekolah dan Pemeriksaan Gigi Berkala'],
+
+  // 04. Pengembangan Pendidik dan Tenaga Kependidikan (18 entries)
+  ['04.06.01.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Kegiatan Kelompok Kerja Guru (KKG) Gugus dan Tingkat Kecamatan'],
+  ['04.06.02.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Kegiatan Kelompok Kerja Kepala Sekolah (KKKS) Tingkat Kecamatan dan Kabupaten'],
+  ['04.06.03.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Peningkatan Kompetensi Guru Melalui Komunitas Belajar (Kombel) Internal Sekolah'],
+  ['04.06.04.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Pelatihan Pemanfaatan Platform Merdeka Mengajar (PMM) dan Pembelajaran Berdiferensiasi'],
+  ['04.06.05.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Workshop Pembuatan Media Pembelajaran Interaktif dan Video Edukasi'],
+  ['04.06.06.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Pelatihan Penulisan Karya Tulis Ilmiah, Penelitian Tindakan Kelas (PTK), dan Best Practice'],
+  ['04.06.07.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Bimbingan Teknis Pengelolaan Perpustakaan Sekolah Bagi Tenaga Perpustakaan'],
+  ['04.06.08.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Bimbingan Teknis Manajemen Keuangan Sekolah (ARKAS) dan Tata Kelola Aset'],
+  ['04.06.09.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Pelatihan Operator Sekolah dalam Pengelolaan Dapodik, VervalPD, dan ANBK'],
+  ['04.06.10.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Diklat / Seminar / Webinar Peningkatan Mutu Pendidik dan Tenaga Kependidikan'],
+  ['04.06.11.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Supervisi Akademik Pembelajaran oleh Kepala Sekolah dan Tindak Lanjut Pembinaan Guru'],
+  ['04.06.12.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Pelatihan Penguatan Pendidikan Karakter dan Penanganan Kekerasan di Satuan Pendidikan'],
+  ['04.06.13.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Pelatihan Pertolongan Pertama Gawat Darurat (PPGD) dan Mitigasi Bencana Bagi Guru'],
+  ['04.06.14.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Peningkatan Kompetensi Guru Bahasa Inggris dan Informatika Jenjang Sekolah Dasar'],
+  ['04.06.15.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Pelatihan Pengelolaan Administrasi Persuratan dan Kearsipan Digital Sekolah'],
+  ['04.06.16.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Pendampingan Penyusunan Rapor Pendidikan dan Perencanaan Berbasis Data (PBD)'],
+  ['04.06.17.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Pelatihan Pembina Ekstrakurikuler Pramuka (Kursus Mahir Dasar / KMD)'],
+  ['04.06.18.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Study Tiru dan Kunjungan Kerja Peningkatan Mutu Tata Kelola Sekolah'],
+
+  // 05. Pengembangan Sarana dan Prasarana Sekolah (28 entries)
+  ['05.02.01.', '02', 'Pengembangan Perpustakaan', 'Pengadaan Buku Teks Utama Pendamping Kurikulum Merdeka (Pegangan Siswa dan Guru)'],
+  ['05.02.02.', '02', 'Pengembangan Perpustakaan', 'Pengadaan Buku Pengayaan, Referensi, Fiksi, dan Non-Fiksi Koleksi Perpustakaan'],
+  ['05.02.03.', '02', 'Pengembangan Perpustakaan', 'Pengadaan Rak Buku, Meja Baca, dan Perlengkapan Ruang Perpustakaan Sekolah'],
+  ['05.02.04.', '02', 'Pengembangan Perpustakaan', 'Langganan Majalah Anak, Surat Kabar Edukatif, dan Konten Bacaan Digital'],
+  ['05.02.05.', '02', 'Pengembangan Perpustakaan', 'Pemeliharaan, Penjilidan Ulang, dan Labelisasi Koleksi Buku Perpustakaan'],
+  ['05.08.01.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pemeliharaan dan Pengecatan Ruang Kelas, Ruang Guru, dan Fasilitas Umum Sekolah'],
+  ['05.08.02.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Perbaikan Atap Bocor, Plafon, Kusen Pintu, Jendela, dan Kaca Ruang Belajar'],
+  ['05.08.03.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Perbaikan dan Pemeliharaan Meubelair (Meja dan Kursi Siswa/Guru) serta Papan Tulis'],
+  ['05.08.04.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pemeliharaan dan Perbaikan Sanitasi, Kamar Mandi/WC Siswa dan Guru, serta Saluran Air'],
+  ['05.08.05.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Perbaikan Instalasi Listrik, Saklar, Lampu Penerangan Kelas, dan Sumber Air Bersih'],
+  ['05.08.06.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pemeliharaan Halaman Sekolah, Pagar, Gerbang, Tiang Bendera, dan Taman Sekolah'],
+  ['05.08.07.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pemeliharaan Peralatan Elektronik, Komputer, Laptop, Printer, dan Proyektor Sekolah'],
+  ['05.08.08.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pemeliharaan Alat Olahraga, Alat Musik Kesenian, dan Perlengkapan Ekstrakurikuler'],
+  ['05.08.09.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Perbaikan Lantai Keramik Kelas, Selasar, dan Akses Ramah Disabilitas'],
+  ['05.08.10.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pemeliharaan Sarana Air Minum dan Tempat Cuci Tangan Pakai Sabun (CTPS)'],
+  ['05.08.11.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pengadaan Perlengkapan Kebersihan Lingkungan Kelas dan Tempat Pemilahan Sampah'],
+  ['05.08.12.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pemeliharaan Alat Pemadam Api Ringan (APAR) dan Rambu Jalur Evakuasi Bencana'],
+  ['05.08.13.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pengadaan Tirai/Gorden Kelas, Jam Dinding, dan Papan Informasi Dinding'],
+  ['05.08.14.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pengadaan Lemari Arsip, Loker Siswa, dan Rak Penyimpanan Alat Pembelajaran'],
+  ['05.08.15.', '08', 'Pemeliharaan Sarana dan Prasarana Sekolah', 'Pemeliharaan Jaringan Kabel LAN, Access Point Wi-Fi, dan Instalasi CCTV Sekolah'],
+  ['05.09.01.', '09', 'Penyediaan Alat Multi Media Pembelajaran', 'Pengadaan Komputer Desktop / All-in-One PC untuk Laboratorium dan Administrasi'],
+  ['05.09.02.', '09', 'Penyediaan Alat Multi Media Pembelajaran', 'Pengadaan Laptop / Chromebook untuk Asesmen Nasional dan Pembelajaran Digital'],
+  ['05.09.03.', '09', 'Penyediaan Alat Multi Media Pembelajaran', 'Pengadaan Proyektor LCD / Smart TV dan Layar Proyeksi Ruang Kelas'],
+  ['05.09.04.', '09', 'Penyediaan Alat Multi Media Pembelajaran', 'Pengadaan Printer, Scanner Dokumen, dan Mesin Laminating Sekolah'],
+  ['05.09.05.', '09', 'Penyediaan Alat Multi Media Pembelajaran', 'Pengadaan Perangkat Audio Pembelajaran, Speaker Aktif, dan Mikrofon Sekolah'],
+  ['05.09.06.', '09', 'Penyediaan Alat Multi Media Pembelajaran', 'Pengadaan Perangkat Jaringan Internet, Router, Switch Hub, dan Modem Sekolah'],
+  ['05.09.07.', '09', 'Penyediaan Alat Multi Media Pembelajaran', 'Pengadaan Kamera Dokumentasi Kegiatan dan Tripod untuk Konten Pembelajaran'],
+  ['05.09.08.', '09', 'Penyediaan Alat Multi Media Pembelajaran', 'Pengadaan Uninterruptible Power Supply (UPS) dan Stabilizer Perangkat TIK'],
+
+  // 06. Pengembangan Standar Pengelolaan (24 entries)
+  ['06.05.01.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyusunan Rencana Kerja Jangka Menengah (RKJM), RKT, dan RKAS Sekolah'],
+  ['06.05.02.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyusunan Laporan Pertanggungjawaban (LPJ) BOSP dan Realisasi Anggaran Tiap Tahap'],
+  ['06.05.03.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Alat Tulis Kantor (ATK), Kertas HVS, Tinta Printer, dan Map Arsip'],
+  ['06.05.04.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Buku Induk Siswa, Buku Klaper, Buku Mutasi, dan Buku Administrasi Kelas'],
+  ['06.05.05.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penggandaan / Fotokopi Surat Menyurat, SK Pembagian Tugas, dan Dokumen Kedinasan'],
+  ['06.05.06.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Materai, Prangko, Jasa Pengiriman Surat, dan Dokumen Resmi Sekolah'],
+  ['06.05.07.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyelenggaraan Rapat Rutin Dewan Guru, Rapat Evaluasi Bulanan, dan Rapat Komite'],
+  ['06.05.08.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pelaksanaan Audit Internal, Monitoring Pengawasan, dan Evaluasi Diri Sekolah (EDS)'],
+  ['06.05.09.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyusunan Laporan Bulanan Keadaan Sekolah, Inventarisasi Barang (KIB/KIR), dan Aset'],
+  ['06.05.10.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengelolaan Papan Pengumuman Publikasi Penggunaan Dana BOSP dan Transparansi Anggaran'],
+  ['06.05.11.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Perjalanan Dinas Dalam Kota / Kecamatan (Kepala Sekolah, Guru, dan Bendahara)'],
+  ['06.05.12.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Perjalanan Dinas Luar Kecamatan / Kabupaten untuk Koordinasi Dinas Pendidikan'],
+  ['06.05.13.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Perlengkapan Upacara Bendera, Bendera Merah Putih, dan Lambang Negara'],
+  ['06.05.14.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Konsumsi Tamu Dinas, Pengawas Bina, dan Tim Monitoring Kecamatan/Kabupaten'],
+  ['06.05.15.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Bahan Kebersihan, Sabun Cuci Tangan, Disinfektan, dan Pengharum Ruangan'],
+  ['06.05.16.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Air Minum Galon dan Konsumsi Harian Dewan Guru serta Tenaga Kependidikan'],
+  ['06.05.17.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyusunan Program Kerja Tahunan dan Evaluasi Kinerja Kepala Sekolah (PKKS) / Guru (PKG)'],
+  ['06.05.18.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Cetak Baliho, Spanduk Program Sekolah, dan Papan Nama/Visi Misi Sekolah'],
+  ['06.05.19.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengelolaan Sistem Informasi Manajemen Sekolah, Website, dan Media Informasi Publik'],
+  ['06.05.20.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyelenggaraan Rapat Koordinasi Persiapan Akreditasi Sekolah dan Pemenuhan 8 SNP'],
+  ['06.07.01.', '07', 'Pembiayaan Langganan Daya dan Jasa', 'Pembayaran Rekening Listrik Bulanan Sekolah'],
+  ['06.07.02.', '07', 'Pembiayaan Langganan Daya dan Jasa', 'Pembayaran Langganan Internet / Wi-Fi Sekolah dan Paket Data Pembelajaran'],
+  ['06.07.03.', '07', 'Pembiayaan Langganan Daya dan Jasa', 'Pembayaran Rekening Air Bersih / PDAM dan Jasa Pembuangan Sampah Sekolah'],
+  ['06.11.01.', '11', 'Penyelenggaraan Kegiatan Dukungan Manajemen Sekolah', 'Pengadaan Jasa Keamanan Lingkungan dan Kebersihan Harian Sekolah (Non-ASN)'],
+
+  // 07. Pengembangan Standar Pembiayaan (16 entries)
+  ['07.05.01.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Penyusunan Dokumen RKAS Perubahan dan Pergeseran Anggaran Semester Berjalan'],
+  ['07.05.02.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pembiayaan Administrasi Transaksi Perbankan, Buku Cek, dan Pelaporan Pajak Sekolah'],
+  ['07.05.03.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Jasa Tukang dan Tenaga Harian Pemeliharaan Ringan Sarpras Sekolah'],
+  ['07.05.04.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pemberian Bantuan Transportasi Peserta Didik Kurang Mampu / Pendampingan Lomba'],
+  ['07.05.05.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Pengadaan Seragam atau Atribut Khusus Peserta Didik Lomba Mewakili Sekolah'],
+  ['07.05.06.', '05', 'Pelaksanaan Administrasi Kegiatan Sekolah', 'Biaya Penarikan Tunai, Transfer, dan Administrasi Pengelolaan Rekening BOSP'],
+  ['07.07.01.', '07', 'Pembiayaan Langganan Daya dan Jasa', 'Pembelian Token Listrik Prabayar dan Tambah Daya Listrik Ruang Lab/Kelas'],
+  ['07.07.02.', '07', 'Pembiayaan Langganan Daya dan Jasa', 'Pembayaran Langganan Telepon Kabel, Hosting Domain Website Sekolah, dan Aplikasi Manajemen'],
+  ['07.07.03.', '07', 'Pembiayaan Langganan Daya dan Jasa', 'Pembelian Bahan Bakar Minyak (BBM) Genset / Mesin Pemotong Rumput Sekolah'],
+  ['07.07.04.', '07', 'Pembiayaan Langganan Daya dan Jasa', 'Pembayaran Iuran Retribusi Kebersihan, Keamanan Lingkungan, dan Pengangkutan Limbah'],
+  ['07.12.01.', '12', 'Pembayaran Honor', 'Pembayaran Honorarium Guru Tidak Tetap / Guru Honorer Sekolah (Non-ASN Terdaftar Dapodik)'],
+  ['07.12.02.', '12', 'Pembayaran Honor', 'Pembayaran Honorarium Tenaga Administrasi / Operator Sekolah Non-ASN'],
+  ['07.12.03.', '12', 'Pembayaran Honor', 'Pembayaran Honorarium Tenaga Perpustakaan Sekolah Non-ASN'],
+  ['07.12.04.', '12', 'Pembayaran Honor', 'Pembayaran Honorarium Petugas Kebersihan dan Penjaga Sekolah Non-ASN'],
+  ['07.12.05.', '12', 'Pembayaran Honor', 'Pembayaran Honorarium Pelatih / Pembimbing Ekstrakurikuler Pramuka, Seni, dan Olahraga'],
+  ['07.12.06.', '12', 'Pembayaran Honor', 'Pembayaran Honorarium Narasumber / Pemateri Kegiatan Workshop dan IHT Sekolah'],
+  ['07.12.07.', '12', 'Pembayaran Honor', 'Pembayaran Honorarium Panitia / Pengawas Pelaksanaan Asesmen dan Ujian Sekolah'],
+  ['07.12.08.', '12', 'Pembayaran Honor', 'Pembayaran Honorarium Tenaga Pendukung Layanan Inklusi Peserta Didik'],
+
+  // 08. Pengembangan dan Implementasi Sistem Penilaian (18 entries)
+  ['08.04.01.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pelaksanaan Asesmen Diagnostik Awal Tahun Ajaran dan Pemetaan Kemampuan Siswa'],
+  ['08.04.02.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pelaksanaan Asesmen Formatif Harian dan Penilaian Kinerja Proyek P5'],
+  ['08.04.03.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pelaksanaan Asesmen Sumatif Tengah Semester (ASTS) Ganjil dan Genap'],
+  ['08.04.04.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pelaksanaan Asesmen Sumatif Akhir Semester (ASAS) Ganjil dan Akhir Tahun (ASAT)'],
+  ['08.04.05.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pelaksanaan Asesmen Sumatif Akhir Jenjang / Ujian Sekolah Kelas VI'],
+  ['08.04.06.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pelaksanaan Gladi Bersih dan Pelaksanaan Utama Asesmen Nasional Berbasis Komputer (ANBK)'],
+  ['08.04.07.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pelaksanaan Survei Lingkungan Belajar (Sulingjar) bagi Kepala Sekolah dan Guru'],
+  ['08.04.08.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pengadaan Lembar Jawaban, Kertas Naskah Soal, dan Penggandaan Soal Evaluasi'],
+  ['08.04.09.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pengadaan Sampul Rapor Kurikulum Merdeka dan Pengisian Aplikasi e-Rapor'],
+  ['08.04.10.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pengolahan Nilai Rapor, Analisis Butir Soal, dan Penyusunan Kumpulan Nilai (Leger)'],
+  ['08.04.11.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pelaksanaan Ujian Praktik Mata Pelajaran Agama, PJOK, SBdP, dan Bahasa'],
+  ['08.04.12.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Penyelenggaraan Rapat Pleno Kenaikan Kelas dan Kelulusan Peserta Didik'],
+  ['08.04.13.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Penulisan Ijazah, Pengadaan Map Ijazah, dan Dokumentasi Kelulusan Siswa'],
+  ['08.04.14.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pelaksanaan Try Out / Pemantapan Asesmen Literasi dan Numerasi Siswa Kelas V & VI'],
+  ['08.04.15.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pembagian Laporan Hasil Belajar (Rapor) Semester Ganjil dan Genap Kepada Orang Tua'],
+  ['08.04.16.', '04', 'Pelaksanaan Kegiatan Asesmen dan Evaluasi Pembelajaran', 'Pengadaan Bank Soal Digital dan Perangkat Lunak Evaluasi Pembelajaran'],
+  ['08.06.01.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Workshop Penyusunan Instrumen Asesmen Autentik, Rubrik Penilaian, dan Soal HOTS'],
+  ['08.06.02.', '06', 'Pengembangan Profesi Pendidik dan Tenaga Kependidikan', 'Pelatihan Pemanfaatan Aplikasi Rapor Pendidikan dan Pengolahan Data Hasil ANBK'],
+];
+
+const SNP_MAP: Record<string, string> = Object.fromEntries(
+  SNP_LIST.map((s) => [s.kode, s.nama])
+);
+
+export const REF_KEGIATAN_LIST: RefKegiatan[] = RAW_ARKAS_ACTIVITIES.map(
+  ([kode_kegiatan, kode_penggunaan, nama_komponen, uraian_kegiatan], idx) => {
+    const parts = kode_kegiatan.split('.');
+    const kode_program_snp = `${parts[0]}.`;
+    const kode_komponen = `${parts[0]}.${parts[1]}.`;
+    return {
+      id: `KEG-${String(idx + 1).padStart(3, '0')}`,
+      kode_program_snp,
+      nama_snp: SNP_MAP[kode_program_snp] || 'Standar Nasional Pendidikan',
+      kode_komponen,
+      nama_komponen,
+      kode_kegiatan,
+      kode_penggunaan,
+      uraian_kegiatan,
+    };
+  }
+);
