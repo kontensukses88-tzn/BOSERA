@@ -1,6 +1,12 @@
 import ExcelJS from 'exceljs';
 import { KOMPONEN_BOSP_LIST, SNP_LIST } from '../data/refKegiatan';
 import { RefKegiatan } from '../types/rkas';
+import {
+  repairKegiatanCode,
+  repairKomponenCode,
+  repairPenggunaanCode,
+  repairSnpCode,
+} from './codeRepair';
 
 export interface KegiatanColumnMapping {
   kode_program_snp: number;
@@ -24,7 +30,8 @@ const KOMPONEN_MAP: Record<string, string> = Object.fromEntries(
 );
 
 export function normalizeKodeKegiatan(raw: string): string {
-  const cleaned = raw.trim().replace(/\s+/g, '');
+  const repaired = repairKegiatanCode(raw);
+  const cleaned = repaired.trim().replace(/\s+/g, '');
   if (!cleaned) return '';
   const withoutTrailingDots = cleaned.replace(/\.+$/, '');
   const parts = withoutTrailingDots.split('.').filter(Boolean);
@@ -187,10 +194,23 @@ export function buildKegiatanFromRows(
       continue;
     }
 
-    const kode_kegiatan = normalizeKodeKegiatan(rawKodeKeg).slice(0, 20);
     const rawSnp =
       mapping.kode_program_snp >= 0 ? (row[mapping.kode_program_snp] || '').trim() : '';
-    const kode_program_snp = normalizeSnpCode(rawSnp, kode_kegiatan).slice(0, 16);
+    const rawKomp =
+      mapping.kode_komponen >= 0 ? (row[mapping.kode_komponen] || '').trim() : '';
+    const rawPenggunaan =
+      mapping.kode_penggunaan >= 0 ? (row[mapping.kode_penggunaan] || '').trim() : '';
+
+    const kode_kegiatan = repairKegiatanCode(
+      rawKodeKeg,
+      rawSnp,
+      rawKomp,
+      rawPenggunaan,
+      rawUraian
+    ).slice(0, 20);
+    const kode_program_snp = (
+      repairSnpCode(rawSnp, kode_kegiatan) || normalizeSnpCode(rawSnp, kode_kegiatan)
+    ).slice(0, 16);
 
     const rawNamaSnp = mapping.nama_snp >= 0 ? (row[mapping.nama_snp] || '').trim() : '';
     const nama_snp = (
@@ -199,19 +219,13 @@ export function buildKegiatanFromRows(
       'Standar Nasional Pendidikan'
     ).slice(0, 200);
 
-    const rawKomp =
-      mapping.kode_komponen >= 0 ? (row[mapping.kode_komponen] || '').trim() : '';
-    const kode_komponen = normalizeKomponenCode(rawKomp, kode_program_snp, kode_kegiatan).slice(
-      0,
-      16
-    );
+    const kode_komponen = (
+      repairKomponenCode(rawKomp, kode_program_snp, kode_kegiatan, rawUraian) ||
+      normalizeKomponenCode(rawKomp, kode_program_snp, kode_kegiatan)
+    ).slice(0, 16);
 
-    const kompParts = kode_komponen.replace(/\.+$/, '').split('.');
-    const defaultPenggunaan = kompParts[1] ? kompParts[1].padStart(2, '0') : '05';
-    const rawPenggunaan =
-      mapping.kode_penggunaan >= 0 ? (row[mapping.kode_penggunaan] || '').trim() : '';
     const kode_penggunaan = (
-      extractTwoDigitSegment(rawPenggunaan) || defaultPenggunaan
+      repairPenggunaanCode(rawPenggunaan, kode_komponen, kode_kegiatan) || '05'
     ).slice(0, 16);
 
     const rawNamaKomp =

@@ -38,6 +38,12 @@ import {
   UserRole,
 } from '../types/rkas';
 import { REF_KEGIATAN_LIST } from '../data/refKegiatan';
+import {
+  repairBudgetItemCodes,
+  repairHonorEntryStrings,
+  repairRefKegiatanCodes,
+  repairSchoolProfileStrings,
+} from '../utils/codeRepair';
 import { normalizeKodeKegiatan } from '../utils/importKegiatanExcel';
 import { matchesAnalysisCategory } from '../utils/rkasAnalysis';
 import {
@@ -188,31 +194,85 @@ export function useRkasStore() {
 
         let activeSchool = snap.school;
         let activeItems = snap.items;
+        let activeHonor = snap.honorEntries;
+        let activeKegiatanChunks = snap.kegiatanChunks;
 
         if (!activeSchool) {
           activeSchool = createDefaultSchoolProfile(DEFAULT_OWNER_UID, DEFAULT_SCHOOL_ID);
           activeItems = createStarterBudgetItems(DEFAULT_OWNER_UID, DEFAULT_SCHOOL_ID);
           await dbSet('school', activeSchool);
           await dbSet('items', activeItems);
+        } else {
+          // Auto-heal any legacy records whose ARKAS codes were corrupted into ISO dates by Google Sheets
+          const repairSaves: Promise<void>[] = [];
+
+          const schoolRep = repairSchoolProfileStrings(activeSchool);
+          if (schoolRep.changed) {
+            activeSchool = schoolRep.school;
+            repairSaves.push(dbSet('school', activeSchool));
+          }
+
+          let itemsChanged = false;
+          const healedItems = activeItems.map((it) => {
+            const rep = repairBudgetItemCodes(it);
+            if (rep.changed) itemsChanged = true;
+            return rep.item;
+          });
+          if (itemsChanged) {
+            activeItems = healedItems;
+            repairSaves.push(dbSet('items', activeItems));
+          }
+
+          let honorChanged = false;
+          const healedHonor = activeHonor.map((e) => {
+            const rep = repairHonorEntryStrings(e);
+            if (rep.changed) honorChanged = true;
+            return rep.entry;
+          });
+          if (honorChanged) {
+            activeHonor = healedHonor;
+            repairSaves.push(dbSet('honorEntries', activeHonor));
+          }
+
+          let kegChanged = false;
+          const healedKegiatanChunks = activeKegiatanChunks.map((ch) => {
+            let chunkDirty = false;
+            const healedList = ch.items.map((k) => {
+              const rep = repairRefKegiatanCodes(k);
+              if (rep.changed) chunkDirty = true;
+              return rep.keg;
+            });
+            if (!chunkDirty) return ch;
+            kegChanged = true;
+            return { ...ch, items: healedList };
+          });
+          if (kegChanged) {
+            activeKegiatanChunks = healedKegiatanChunks;
+            repairSaves.push(dbSet('kegiatanChunks', activeKegiatanChunks));
+          }
+
+          if (repairSaves.length > 0) {
+            await Promise.all(repairSaves);
+          }
         }
 
         latestSchoolRef.current = activeSchool;
         latestItemsRef.current = activeItems;
-        latestHonorRef.current = snap.honorEntries;
+        latestHonorRef.current = activeHonor;
         latestUlanganRef.current = snap.ulanganEntries;
         latestCustomRefsRef.current = snap.customRefs;
         latestCatalogChunksRef.current = snap.catalogChunks;
-        latestKegiatanChunksRef.current = snap.kegiatanChunks;
+        latestKegiatanChunksRef.current = activeKegiatanChunks;
         latestRaporRef.current = snap.rapor;
         latestGasConfigRef.current = snap.gasConfig;
 
         setSchool(activeSchool);
         setItems(activeItems);
-        setHonorEntries(snap.honorEntries);
+        setHonorEntries(activeHonor);
         setUlanganEntries(snap.ulanganEntries);
         setCustomRefs(snap.customRefs);
         setCatalogChunks(snap.catalogChunks);
-        setKegiatanChunks(snap.kegiatanChunks);
+        setKegiatanChunks(activeKegiatanChunks);
         setRaporInitialData(snap.rapor);
         setGasConfig(snap.gasConfig);
         setStorageError(null);

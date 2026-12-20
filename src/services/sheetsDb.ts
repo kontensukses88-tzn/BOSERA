@@ -13,6 +13,13 @@ import {
   SumberDanaItem,
   UlanganEntry,
 } from '../types/rkas';
+import {
+  repairBudgetItemCodes,
+  repairHonorEntryStrings,
+  repairRefKegiatanCodes,
+  repairSchoolProfileStrings,
+  stripLeadingApostrophe,
+} from '../utils/codeRepair';
 import { createEmptyMonths } from '../utils/rkasMath';
 
 export const MAX_IMPORT_ROWS = 100_000;
@@ -155,6 +162,29 @@ export const SHEET_HEADERS: Record<SheetTabKey, string[]> = {
   RAPOR_META: ['key', 'value_json'],
   RAPOR_ROWS: ['section', 'id', 'no', 'payload_json'],
 };
+
+const NUMERIC_COLUMN_INDICES: Record<SheetTabKey, number[]> = {
+  SCHOOL: [2, 8, 9],
+  BUDGET_ITEMS: [19, 21, 22, 23],
+  HONOR: [7, 8],
+  ULANGAN: [4, 5, 6, 7, 9, 10],
+  CUSTOM_REFS: [9],
+  CATALOG_ITEMS: [9],
+  KEGIATAN_ITEMS: [],
+  RAPOR_META: [],
+  RAPOR_ROWS: [2],
+};
+
+export const TEXT_COLUMNS_1BASED: Record<string, number[]> = Object.fromEntries(
+  (Object.keys(TAB_NAMES) as SheetTabKey[]).map((key) => {
+    const numSet = new Set(NUMERIC_COLUMN_INDICES[key]);
+    const textCols: number[] = [];
+    for (let i = 0; i < SHEET_HEADERS[key].length; i++) {
+      if (!numSet.has(i)) textCols.push(i + 1);
+    }
+    return [TAB_NAMES[key], textCols];
+  })
+);
 
 export interface CatalogChunkRecord {
   id: string;
@@ -405,32 +435,32 @@ export function parseTabsToFullData(
   const sRow = getRows('SCHOOL').find((r) => r && r[0] && String(r[0]).trim());
   if (sRow) {
     const rawPrefs = safeJsonParse<Record<string, unknown>>(sRow[21], {});
-    school = {
-      id: String(sRow[0] || ''),
-      ownerUid: String(sRow[1] || 'local_school'),
+    school = repairSchoolProfileStrings({
+      id: stripLeadingApostrophe(sRow[0]),
+      ownerUid: stripLeadingApostrophe(sRow[1] || 'local_school'),
       tahun_anggaran: Number(sRow[2]) || 2027,
-      npsn: String(sRow[3] || ''),
-      nama_sekolah: String(sRow[4] || ''),
-      kecamatan: String(sRow[5] || ''),
-      sumber_dana: String(sRow[6] || 'BOSP Reguler'),
+      npsn: stripLeadingApostrophe(sRow[3]),
+      nama_sekolah: stripLeadingApostrophe(sRow[4]),
+      kecamatan: stripLeadingApostrophe(sRow[5]),
+      sumber_dana: stripLeadingApostrophe(sRow[6] || 'BOSP Reguler'),
       sumber_dana_list: safeJsonParse<SumberDanaItem[]>(sRow[7], []),
       pagu_tahap_1: Number(sRow[8]) || 0,
       pagu_tahap_2: Number(sRow[9]) || 0,
-      nama_kepsek: String(sRow[10] || ''),
-      nip_kepsek: String(sRow[11] || ''),
-      nama_bendahara: String(sRow[12] || ''),
-      nip_bendahara: String(sRow[13] || ''),
-      nama_pengawas: String(sRow[14] || ''),
-      nip_pengawas: String(sRow[15] || ''),
-      tgl_verifikasi: String(sRow[16] || ''),
+      nama_kepsek: stripLeadingApostrophe(sRow[10]),
+      nip_kepsek: stripLeadingApostrophe(sRow[11]),
+      nama_bendahara: stripLeadingApostrophe(sRow[12]),
+      nip_bendahara: stripLeadingApostrophe(sRow[13]),
+      nama_pengawas: stripLeadingApostrophe(sRow[14]),
+      nip_pengawas: stripLeadingApostrophe(sRow[15]),
+      tgl_verifikasi: stripLeadingApostrophe(sRow[16]),
       status_verifikasi: (sRow[17] === 'revisi' || sRow[17] === 'terverifikasi'
         ? sRow[17]
         : 'belum') as SchoolProfile['status_verifikasi'],
-      catatan_verifikasi: String(sRow[18] || ''),
+      catatan_verifikasi: stripLeadingApostrophe(sRow[18]),
       status_pengesahan: (sRow[19] === 'diajukan' || sRow[19] === 'disetujui'
         ? sRow[19]
         : 'draft') as SchoolProfile['status_pengesahan'],
-      tgl_pengesahan: String(sRow[20] || ''),
+      tgl_pengesahan: stripLeadingApostrophe(sRow[20]),
       catalog_prefs:
         rawPrefs && typeof rawPrefs === 'object'
           ? {
@@ -441,50 +471,51 @@ export function parseTabsToFullData(
                 : [],
             }
           : undefined,
-    };
+    }).school;
   }
 
   // 2. Budget items
   const items: BudgetItem[] = getRows('BUDGET_ITEMS')
     .filter((r) => r && r[0] && String(r[0]).trim())
     .map((r) => {
-      const satDefault = String(r[18] || 'Unit');
+      const satDefault = stripLeadingApostrophe(r[18] || 'Unit');
       const harga = Number(r[19]) || 0;
       const parsedMonths = safeJsonParse<MonthsMap>(
         r[26],
         createEmptyMonths(satDefault, harga)
       );
-      return {
-        id: String(r[0]),
-        schoolId: String(r[1] || school?.id || 'school_local'),
-        ownerUid: String(r[2] || school?.ownerUid || 'local_school'),
-        kegiatan_id: String(r[3] || ''),
-        kode_program_snp: String(r[4] || ''),
-        nama_snp: String(r[5] || ''),
-        kode_komponen: String(r[6] || ''),
-        nama_komponen: String(r[7] || ''),
-        kode_kegiatan: String(r[8] || ''),
-        kode_penggunaan: String(r[9] || ''),
-        uraian_kegiatan: String(r[10] || ''),
-        kode_rekening: String(r[11] || ''),
-        nama_rekening_induk: String(r[12] || ''),
-        kode_anggaran: String(r[13] || ''),
-        barang_id: String(r[14] || ''),
+      const rawItem: BudgetItem = {
+        id: stripLeadingApostrophe(r[0]),
+        schoolId: stripLeadingApostrophe(r[1] || school?.id || 'school_local'),
+        ownerUid: stripLeadingApostrophe(r[2] || school?.ownerUid || 'local_school'),
+        kegiatan_id: stripLeadingApostrophe(r[3]),
+        kode_program_snp: stripLeadingApostrophe(r[4]),
+        nama_snp: stripLeadingApostrophe(r[5]),
+        kode_komponen: stripLeadingApostrophe(r[6]),
+        nama_komponen: stripLeadingApostrophe(r[7]),
+        kode_kegiatan: stripLeadingApostrophe(r[8]),
+        kode_penggunaan: stripLeadingApostrophe(r[9]),
+        uraian_kegiatan: stripLeadingApostrophe(r[10]),
+        kode_rekening: stripLeadingApostrophe(r[11]),
+        nama_rekening_induk: stripLeadingApostrophe(r[12]),
+        kode_anggaran: stripLeadingApostrophe(r[13]),
+        barang_id: stripLeadingApostrophe(r[14]),
         kategori: (r[15] === 'MODAL' ? 'MODAL' : 'BARJAS') as 'BARJAS' | 'MODAL',
-        nama_barang: String(r[16] || ''),
-        uraian_custom: String(r[17] || ''),
+        nama_barang: stripLeadingApostrophe(r[16]),
+        uraian_custom: stripLeadingApostrophe(r[17]),
         satuan_default: satDefault,
         harga_satuan: harga,
-        sumber_dana: String(r[20] || 'BOSP Reguler'),
+        sumber_dana: stripLeadingApostrophe(r[20] || 'BOSP Reguler'),
         total_tahap_1: Number(r[21]) || 0,
         total_tahap_2: Number(r[22]) || 0,
         total_tahunan: Number(r[23]) || 0,
-        catatan_revisi: String(r[24] || ''),
+        catatan_revisi: stripLeadingApostrophe(r[24]),
         status_revisi: (r[25] === 'perlu_revisi' || r[25] === 'disetujui'
           ? r[25]
           : 'none') as 'none' | 'perlu_revisi' | 'disetujui',
         months: parsedMonths,
       };
+      return repairBudgetItemCodes(rawItem).item;
     })
     .sort((a, b) => a.kode_anggaran.localeCompare(b.kode_anggaran));
 
@@ -493,17 +524,17 @@ export function parseTabsToFullData(
     .filter((r) => r && r[0] && String(r[0]).trim())
     .map((r) => {
       const honorBulan = Math.max(0, Number(r[7]) || 0);
-      return {
-        id: String(r[0]),
-        schoolId: String(r[1] || school?.id || 'school_local'),
-        ownerUid: String(r[2] || school?.ownerUid || 'local_school'),
-        kelompok: String(r[3] || 'guru_nuptk') as HonorKelompok,
-        nama: String(r[4] || ''),
-        nuptk: String(r[5] || ''),
-        jabatan: String(r[6] || ''),
+      return repairHonorEntryStrings({
+        id: stripLeadingApostrophe(r[0]),
+        schoolId: stripLeadingApostrophe(r[1] || school?.id || 'school_local'),
+        ownerUid: stripLeadingApostrophe(r[2] || school?.ownerUid || 'local_school'),
+        kelompok: stripLeadingApostrophe(r[3] || 'guru_nuptk') as HonorKelompok,
+        nama: stripLeadingApostrophe(r[4]),
+        nuptk: stripLeadingApostrophe(r[5]),
+        jabatan: stripLeadingApostrophe(r[6]),
         honor_per_bulan: honorBulan,
         honor_per_tahun: Math.round(honorBulan * 12),
-      };
+      }).entry;
     });
 
   // 4. Ulangan entries
@@ -543,13 +574,13 @@ export function parseTabsToFullData(
   const customRefs: RefRekeningBarang[] = getRows('CUSTOM_REFS')
     .filter((r) => r && r[0] && String(r[0]).trim())
     .map((r) => ({
-      id: String(r[0]),
+      id: stripLeadingApostrophe(r[0]),
       kategori: r[3] === 'MODAL' ? 'MODAL' : 'BARJAS',
-      id_barang: String(r[4] || ''),
-      kode_rekening: String(r[5] || ''),
-      nama_rekening_induk: String(r[6] || ''),
-      nama_barang: String(r[7] || ''),
-      satuan_default: String(r[8] || 'Unit'),
+      id_barang: stripLeadingApostrophe(r[4]),
+      kode_rekening: stripLeadingApostrophe(r[5]),
+      nama_rekening_induk: stripLeadingApostrophe(r[6]),
+      nama_barang: stripLeadingApostrophe(r[7]),
+      satuan_default: stripLeadingApostrophe(r[8] || 'Unit'),
       harga_satuan: Number(r[9]) || 0,
       isCustom: true,
     }));
@@ -557,15 +588,15 @@ export function parseTabsToFullData(
   // 6. Catalog items grouped into chunks
   const catMap = new Map<string, CatalogChunkRecord>();
   getRows('CATALOG_ITEMS').forEach((r) => {
-    const chunkId = String(r?.[0] || '').trim();
+    const chunkId = stripLeadingApostrophe(r?.[0]);
     if (!chunkId) return;
     let group = catMap.get(chunkId);
     if (!group) {
-      const katRaw = String(r[1] || 'CAMPURAN');
+      const katRaw = stripLeadingApostrophe(r[1] || 'CAMPURAN');
       group = {
         id: chunkId,
         kategori: katRaw === 'BARJAS' || katRaw === 'MODAL' ? katRaw : 'CAMPURAN',
-        fileName: String(r[2] || 'Unggahan Excel'),
+        fileName: stripLeadingApostrophe(r[2] || 'Unggahan Excel'),
         chunkIndex: 0,
         totalChunks: 1,
         itemCount: 0,
@@ -577,11 +608,11 @@ export function parseTabsToFullData(
     group.items.push({
       id: `${chunkId}_${idx}`,
       kategori: r[3] === 'MODAL' ? 'MODAL' : 'BARJAS',
-      id_barang: String(r[4] || ''),
-      kode_rekening: String(r[5] || ''),
-      nama_rekening_induk: String(r[6] || ''),
-      nama_barang: String(r[7] || ''),
-      satuan_default: String(r[8] || 'Unit'),
+      id_barang: stripLeadingApostrophe(r[4]),
+      kode_rekening: stripLeadingApostrophe(r[5]),
+      nama_rekening_induk: stripLeadingApostrophe(r[6]),
+      nama_barang: stripLeadingApostrophe(r[7]),
+      satuan_default: stripLeadingApostrophe(r[8] || 'Unit'),
       harga_satuan: Number(r[9]) || 0,
       isCustom: true,
     });
@@ -594,14 +625,14 @@ export function parseTabsToFullData(
   // 7. Kegiatan items grouped into chunks
   const kegMap = new Map<string, KegiatanChunkRecord>();
   getRows('KEGIATAN_ITEMS').forEach((r) => {
-    const chunkId = String(r?.[0] || '').trim();
+    const chunkId = stripLeadingApostrophe(r?.[0]);
     if (!chunkId) return;
     let group = kegMap.get(chunkId);
     if (!group) {
       group = {
         id: chunkId,
         mode: r[1] === 'REPLACE_ALL' ? 'REPLACE_ALL' : 'MERGE',
-        fileName: String(r[2] || 'Unggahan Kegiatan Excel'),
+        fileName: stripLeadingApostrophe(r[2] || 'Unggahan Kegiatan Excel'),
         chunkIndex: 0,
         totalChunks: 1,
         itemCount: 0,
@@ -609,21 +640,22 @@ export function parseTabsToFullData(
       };
       kegMap.set(chunkId, group);
     }
-    const srcRaw = String(r[11] || '');
+    const srcRaw = stripLeadingApostrophe(r[11]);
     const sourceType: 'excel' | 'manual' =
       srcRaw === 'manual' || chunkId === 'keg_manual_school' ? 'manual' : 'excel';
-    group.items.push({
-      id: String(r[3] || `${chunkId}_${group.items.length}`),
-      kode_program_snp: String(r[4] || '03.'),
-      nama_snp: String(r[5] || 'Standar Nasional Pendidikan'),
-      kode_komponen: String(r[6] || '03.05.'),
-      nama_komponen: String(r[7] || 'Pelaksanaan Kegiatan Sekolah'),
-      kode_kegiatan: String(r[8] || ''),
-      kode_penggunaan: String(r[9] || '05'),
-      uraian_kegiatan: String(r[10] || ''),
+    const rawKeg: RefKegiatan = {
+      id: stripLeadingApostrophe(r[3] || `${chunkId}_${group.items.length}`),
+      kode_program_snp: stripLeadingApostrophe(r[4] || '03.'),
+      nama_snp: stripLeadingApostrophe(r[5] || 'Standar Nasional Pendidikan'),
+      kode_komponen: stripLeadingApostrophe(r[6] || '03.05.'),
+      nama_komponen: stripLeadingApostrophe(r[7] || 'Pelaksanaan Kegiatan Sekolah'),
+      kode_kegiatan: stripLeadingApostrophe(r[8]),
+      kode_penggunaan: stripLeadingApostrophe(r[9] || '05'),
+      uraian_kegiatan: stripLeadingApostrophe(r[10]),
       isCustom: true,
       sourceType,
-    });
+    };
+    group.items.push(repairRefKegiatanCodes(rawKeg).keg);
     group.itemCount = group.items.length;
   });
   const kegiatanChunks = Array.from(kegMap.values()).sort((a, b) =>

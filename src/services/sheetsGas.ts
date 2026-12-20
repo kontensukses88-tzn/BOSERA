@@ -1,3 +1,4 @@
+import { escapeCellForLegacyGas } from '../utils/codeRepair';
 import {
   FullSpreadsheetData,
   MAX_IMPORT_ROWS,
@@ -5,6 +6,7 @@ import {
   SHEET_HEADERS,
   SheetTabKey,
   TAB_NAMES,
+  TEXT_COLUMNS_1BASED,
 } from './sheetsDb';
 
 const MAX_CHUNK_ROWS = 4_000;
@@ -45,6 +47,7 @@ export const APPS_SCRIPT_TEMPLATE = `/**
  * 5. Salin URL Web App (.../exec) lalu tempel di menu Google Sheets pada aplikasi
  */
 const MAX_DATA_ROWS = 100000;
+const SCHEMA_VERSION = 2;
 const TAB_HEADERS = ${JSON.stringify(
   Object.fromEntries(
     (Object.keys(TAB_NAMES) as SheetTabKey[]).map((k) => [TAB_NAMES[k], SHEET_HEADERS[k]])
@@ -52,11 +55,20 @@ const TAB_HEADERS = ${JSON.stringify(
   null,
   2
 )};
+const TEXT_COLUMNS = ${JSON.stringify(TEXT_COLUMNS_1BASED)};
 
 function jsonOut(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function formatTextColumns(sheet, tabName, startRow, numRows) {
+  const cols = TEXT_COLUMNS[tabName] || [];
+  if (numRows <= 0 || cols.length === 0) return;
+  for (let i = 0; i < cols.length; i++) {
+    sheet.getRange(startRow, cols[i], numRows, 1).setNumberFormat('@');
+  }
 }
 
 function getOrCreateTab(ss, tabName) {
@@ -97,7 +109,12 @@ function doGet(e) {
       Object.keys(TAB_HEADERS).forEach(function (name) {
         getOrCreateTab(ss, name);
       });
-      return jsonOut({ ok: true, title: ss.getName(), url: ss.getUrl() });
+      return jsonOut({
+        ok: true,
+        schemaVersion: SCHEMA_VERSION,
+        title: ss.getName(),
+        url: ss.getUrl(),
+      });
     }
 
     if (action === 'read_all') {
@@ -106,9 +123,31 @@ function doGet(e) {
         const sheet = getOrCreateTab(ss, name);
         const lastRow = sheet.getLastRow();
         const cols = TAB_HEADERS[name].length;
-        tabs[name] = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, cols).getValues() : [];
+        if (lastRow <= 1) {
+          tabs[name] = [];
+          return;
+        }
+        const range = sheet.getRange(2, 1, lastRow - 1, cols);
+        const rawVals = range.getValues();
+        const dispVals = range.getDisplayValues();
+        const textSet = {};
+        (TEXT_COLUMNS[name] || []).forEach(function (c) { textSet[c - 1] = true; });
+        tabs[name] = rawVals.map(function (row, rIdx) {
+          return row.map(function (val, cIdx) {
+            if (textSet[cIdx]) {
+              return val instanceof Date ? val.toISOString() : String(dispVals[rIdx][cIdx] || '');
+            }
+            return val;
+          });
+        });
       });
-      return jsonOut({ ok: true, title: ss.getName(), url: ss.getUrl(), tabs: tabs });
+      return jsonOut({
+        ok: true,
+        schemaVersion: SCHEMA_VERSION,
+        title: ss.getName(),
+        url: ss.getUrl(),
+        tabs: tabs,
+      });
     }
 
     return jsonOut({ ok: false, error: 'Aksi tidak dikenal.' });
@@ -131,7 +170,7 @@ function doPost(e) {
       sheet.clearContents();
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       sheet.setFrozenRows(1);
-      return jsonOut({ ok: true });
+      return jsonOut({ ok: true, schemaVersion: SCHEMA_VERSION });
     }
 
     if (action === 'write_chunk') {
@@ -142,9 +181,11 @@ function doPost(e) {
       if (rows.length > 0) {
         const endRow = startRow + rows.length - 1;
         ensureCapacity(sheet, endRow, headers.length);
+        // Format text/code columns as plain text (@) BEFORE writing so codes like 02.03. / 02.03.01. never become Dates
+        formatTextColumns(sheet, body.tabName, startRow, rows.length);
         sheet.getRange(startRow, 1, rows.length, headers.length).setValues(rows);
       }
-      return jsonOut({ ok: true, written: rows.length });
+      return jsonOut({ ok: true, schemaVersion: SCHEMA_VERSION, written: rows.length });
     }
 
     return jsonOut({ ok: false, error: 'Aksi POST tidak dikenal.' });
@@ -196,13 +237,17 @@ async function gasPost<T>(url: string, payload: Record<string, unknown>): Promis
 
 export async function pingGasEndpoint(
   rawUrl: string
-): Promise<{ title: string; url: string; normalizedUrl: string }> {
+): Promise<{ title: string; url: string; normalizedUrl: string; schemaVersion: number }> {
   const normalizedUrl = validateGasUrl(rawUrl);
-  const res = await gasGet<{ title?: string; url?: string }>(normalizedUrl, 'ping');
+  const res = await gasGet<{ title?: string; url?: string; schemaVersion?: number }>(
+    normalizedUrl,
+    'ping'
+  );
   return {
     title: res.title || 'Google Sheets SI-RKAS 2027',
     url: res.url || '',
     normalizedUrl,
+    schemaVersion: Number(res.schemaVersion) || 1,
   };
 }
 
@@ -253,10 +298,26 @@ function splitDataRows(
   return chunks;
 }
 
+function prepareRowsForGas(
+  tabKey: SheetTabKey,
+  rows: Array<Array<string | number>>,
+  schemaVersion: number
+): Array<Array<string | number>> {
+  if (schemaVersion >= 2) return rows;
+  // Legacy v1 Apps Script does not call setNumberFormat('@'), so escape code-like strings with leading apostrophe
+  const textColSet = new Set(
+    (TEXT_COLUMNS_1BASED[TAB_NAMES[tabKey]] || []).map((c) => c - 1)
+  );
+  return rows.map((row) =>
+    row.map((val, cIdx) => (textColSet.has(cIdx) ? escapeCellForLegacyGas(val) : val))
+  );
+}
+
 export async function pushTabToGas(
   rawUrl: string,
   tabKey: SheetTabKey,
-  rows: Array<Array<string | number>>
+  rows: Array<Array<string | number>>,
+  schemaVersion = 1
 ): Promise<void> {
   if (rows.length > MAX_IMPORT_ROWS) {
     throw new Error(
@@ -272,7 +333,8 @@ export async function pushTabToGas(
     tabName,
   });
 
-  const chunks = splitDataRows(rows);
+  const safeRows = prepareRowsForGas(tabKey, rows, schemaVersion);
+  const chunks = splitDataRows(safeRows);
   for (const ch of chunks) {
     await gasPost(normalizedUrl, {
       action: 'write_chunk',
@@ -288,10 +350,19 @@ export async function pushAllTabsToGas(
   tabRows: Record<SheetTabKey, Array<Array<string | number>>>,
   onProgress?: (label: string, current: number, total: number) => void
 ): Promise<void> {
+  // Detect endpoint schemaVersion so we know whether Apps Script applies setNumberFormat('@') natively
+  let schemaVersion = 1;
+  try {
+    const ping = await pingGasEndpoint(rawUrl);
+    schemaVersion = ping.schemaVersion;
+  } catch {
+    schemaVersion = 1;
+  }
+
   const keys = Object.keys(TAB_NAMES) as SheetTabKey[];
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     onProgress?.(TAB_NAMES[key], i + 1, keys.length);
-    await pushTabToGas(rawUrl, key, tabRows[key] || []);
+    await pushTabToGas(rawUrl, key, tabRows[key] || [], schemaVersion);
   }
 }

@@ -307,7 +307,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
 
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] font-medium text-slate-500">
-                    Mendukung 9 tab database RKAS &amp; impor hingga 100.000 baris.
+                    Mendukung 9 tab, maks. 100.000 baris, &amp; format teks otomatis agar kode program (<code>02.03.</code>) tidak berubah jadi tanggal.
                   </span>
                   <button
                     type="button"
