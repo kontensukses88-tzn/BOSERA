@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { User } from 'firebase/auth';
+import { GoogleSessionUser } from '../services/googleAuth';
 import {
   RaporSpreadsheetData,
   serializeRaporMetaRows,
@@ -28,7 +28,7 @@ function sanitizeId(raw: string): string {
 }
 
 export function useRaporPbd(params: {
-  firebaseUser: User | null;
+  sessionUser: GoogleSessionUser | null;
   accessToken: string | null;
   spreadsheetId: string | null;
   school: SchoolProfile | null;
@@ -40,7 +40,7 @@ export function useRaporPbd(params: {
   onError?: (err: unknown, fallbackMessage: string) => void;
 }) {
   const {
-    firebaseUser,
+    sessionUser,
     accessToken,
     spreadsheetId,
     school,
@@ -148,7 +148,7 @@ export function useRaporPbd(params: {
       row: RaporRekomRow,
       nextChecked: boolean
     ): Promise<{ ok: boolean; message: string; budgetItemId?: string }> => {
-      if (!firebaseUser || !school || !accessToken || !spreadsheetId) {
+      if (!sessionUser || !school || !accessToken || !spreadsheetId) {
         return { ok: false, message: 'Google Sheets belum terhubung.' };
       }
       if (school.status_pengesahan === 'disetujui') {
@@ -185,7 +185,7 @@ export function useRaporPbd(params: {
             const newItem: BudgetItem = recalcBudgetItem({
               id: budgetItemId,
               schoolId: school.id,
-              ownerUid: firebaseUser.uid,
+              ownerUid: school.ownerUid || sessionUser.uid,
               kegiatan_id: (resolvedKeg.id || 'KEG_PBD').slice(0, 64),
               kode_program_snp: resolvedKeg.kode_program_snp.slice(0, 16),
               nama_snp: resolvedKeg.nama_snp.slice(0, 200),
@@ -334,7 +334,7 @@ export function useRaporPbd(params: {
       }
     },
     [
-      firebaseUser,
+      sessionUser,
       school,
       accessToken,
       spreadsheetId,

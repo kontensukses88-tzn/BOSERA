@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { User } from 'firebase/auth';
 import {
   clearAccessToken,
-  initAuth,
-  signInWithGoogle as firebaseSignInWithGoogle,
-  signOutAccount as firebaseSignOutAccount,
-} from '../firebase';
+  getAccessToken,
+  getSessionUser,
+  GoogleSessionUser,
+  signInWithGoogleSheets,
+  signOutGoogleSheets,
+} from '../services/googleAuth';
 import {
   CatalogChunkRecord,
   createRkasSpreadsheet,
@@ -61,20 +62,20 @@ function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
 }
 
-function getStoredSheetId(uid: string): string | null {
+function getStoredSheetId(): string | null {
   try {
-    return localStorage.getItem(`rkas_sheet_id_${uid}`) || null;
+    return localStorage.getItem('rkas_last_sheet_id') || null;
   } catch {
     return null;
   }
 }
 
-function setStoredSheetId(uid: string, sheetId: string | null): void {
+function setStoredSheetId(sheetId: string | null): void {
   try {
     if (sheetId) {
-      localStorage.setItem(`rkas_sheet_id_${uid}`, sheetId);
+      localStorage.setItem('rkas_last_sheet_id', sheetId);
     } else {
-      localStorage.removeItem(`rkas_sheet_id_${uid}`);
+      localStorage.removeItem('rkas_last_sheet_id');
     }
   } catch {
     // Ignore storage errors
@@ -84,7 +85,7 @@ function setStoredSheetId(uid: string, sheetId: string | null): void {
 export function useRkasStore() {
   const [authReady, setAuthReady] = useState(false);
   const [needsAuth, setNeedsAuth] = useState(true);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [sessionUser, setSessionUser] = useState<GoogleSessionUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [activeRoleView, setActiveRoleView] = useState<UserRole>('bendahara');
@@ -250,7 +251,7 @@ export function useRkasStore() {
   );
 
   const loadSpreadsheet = useCallback(
-    async (user: User, token: string, targetSheetId: string): Promise<boolean> => {
+    async (user: GoogleSessionUser, token: string, targetSheetId: string): Promise<boolean> => {
       setLoadingData(true);
       setSheetError(null);
       setSchoolReadyState('checking');
@@ -258,13 +259,13 @@ export function useRkasStore() {
         const data = await loadAllFromSpreadsheet(token, targetSheetId);
         setSpreadsheetId(targetSheetId);
         setSpreadsheetTitle(data.title);
-        setStoredSheetId(user.uid, targetSheetId);
+        setStoredSheetId(targetSheetId);
 
         const defaultSchoolId = data.school?.id || sanitizeId(`school_${user.uid}`);
         const profile: UserProfile = {
-          uid: user.uid,
-          email: user.email || 'user@sekolah.sch.id',
-          displayName: user.displayName || 'Bendahara Sekolah',
+          uid: data.school?.ownerUid || user.uid,
+          email: user.email || 'Akses Google Sheets Aktif',
+          displayName: data.school?.nama_bendahara || user.displayName || 'Bendahara Sekolah',
           role: 'bendahara',
           nip: data.school?.nip_bendahara || '',
           schoolId: defaultSchoolId,
@@ -311,47 +312,43 @@ export function useRkasStore() {
     [handleSheetsError]
   );
 
-  // Initialize Auth listener
+  // Initialize direct Google Sheets session state (in-memory only, no Firebase)
   useEffect(() => {
-    const unsub = initAuth(
-      (signedInUser, token) => {
-        setFirebaseUser(signedInUser);
-        setAccessToken(token);
-        setAuthExpired(false);
-        setNeedsAuth(false);
-        setAuthReady(true);
-      },
-      () => {
-        setFirebaseUser(null);
-        setAccessToken(null);
-        setNeedsAuth(true);
-        setAuthReady(true);
-        resetAllData();
-      }
-    );
-    return unsub;
-  }, [resetAllData]);
+    const existingToken = getAccessToken();
+    const existingUser = getSessionUser();
+    if (existingToken && existingUser) {
+      setSessionUser(existingUser);
+      setAccessToken(existingToken);
+      setAuthExpired(false);
+      setNeedsAuth(false);
+    } else {
+      setSessionUser(null);
+      setAccessToken(null);
+      setNeedsAuth(true);
+    }
+    setAuthReady(true);
+  }, []);
 
-  // Auto-load saved spreadsheet once signed in with a fresh token
+  // Auto-load saved spreadsheet once connected with a fresh token
   useEffect(() => {
-    if (!authReady || !firebaseUser || !accessToken) return;
+    if (!authReady || !sessionUser || !accessToken) return;
     if (spreadsheetId) return;
-    const savedId = getStoredSheetId(firebaseUser.uid);
+    const savedId = getStoredSheetId();
     if (savedId) {
-      loadSpreadsheet(firebaseUser, accessToken, savedId);
+      loadSpreadsheet(sessionUser, accessToken, savedId);
     } else {
       setSchoolReadyState('disconnected');
     }
-  }, [authReady, firebaseUser, accessToken, spreadsheetId, loadSpreadsheet]);
+  }, [authReady, sessionUser, accessToken, spreadsheetId, loadSpreadsheet]);
 
   const signInWithGoogle = useCallback(async () => {
     setSheetError(null);
-    const result = await firebaseSignInWithGoogle();
-    setFirebaseUser(result.user);
+    const result = await signInWithGoogleSheets();
+    setSessionUser(result.user);
     setAccessToken(result.accessToken);
     setAuthExpired(false);
     setNeedsAuth(false);
-    const savedId = getStoredSheetId(result.user.uid);
+    const savedId = getStoredSheetId();
     if (savedId) {
       await loadSpreadsheet(result.user, result.accessToken, savedId);
     }
@@ -360,8 +357,8 @@ export function useRkasStore() {
 
   const signOutAccount = useCallback(async () => {
     clearAllTimers();
-    await firebaseSignOutAccount();
-    setFirebaseUser(null);
+    await signOutGoogleSheets();
+    setSessionUser(null);
     setAccessToken(null);
     setNeedsAuth(true);
     setAuthExpired(false);
@@ -370,15 +367,15 @@ export function useRkasStore() {
 
   const createNewSpreadsheet = useCallback(
     async (customTitle?: string): Promise<{ ok: boolean; message: string; spreadsheetId?: string }> => {
-      if (!firebaseUser || !accessToken) {
-        return { ok: false, message: 'Silakan masuk dengan Google terlebih dahulu.' };
+      if (!sessionUser || !accessToken) {
+        return { ok: false, message: 'Silakan hubungkan akun Google Sheets terlebih dahulu.' };
       }
       setLoadingData(true);
       setSheetError(null);
       try {
         const title = (customTitle || 'Database SI-RKAS 2027').trim() || 'Database SI-RKAS 2027';
         const created = await createRkasSpreadsheet(accessToken, title);
-        await loadSpreadsheet(firebaseUser, accessToken, created.spreadsheetId);
+        await loadSpreadsheet(sessionUser, accessToken, created.spreadsheetId);
         return {
           ok: true,
           message: `Spreadsheet "${created.title}" berhasil dibuat dan terhubung.`,
@@ -390,13 +387,13 @@ export function useRkasStore() {
         return { ok: false, message: msg };
       }
     },
-    [firebaseUser, accessToken, loadSpreadsheet, handleSheetsError]
+    [sessionUser, accessToken, loadSpreadsheet, handleSheetsError]
   );
 
   const connectExistingSpreadsheet = useCallback(
     async (rawUrlOrId: string): Promise<{ ok: boolean; message: string }> => {
-      if (!firebaseUser || !accessToken) {
-        return { ok: false, message: 'Silakan masuk dengan Google terlebih dahulu.' };
+      if (!sessionUser || !accessToken) {
+        return { ok: false, message: 'Silakan hubungkan akun Google Sheets terlebih dahulu.' };
       }
       const extracted = extractSpreadsheetId(rawUrlOrId);
       if (!extracted) {
@@ -404,7 +401,7 @@ export function useRkasStore() {
         setSheetError(msg);
         return { ok: false, message: msg };
       }
-      const ok = await loadSpreadsheet(firebaseUser, accessToken, extracted);
+      const ok = await loadSpreadsheet(sessionUser, accessToken, extracted);
       if (!ok) {
         return {
           ok: false,
@@ -413,13 +410,11 @@ export function useRkasStore() {
       }
       return { ok: true, message: 'Berhasil terhubung ke Google Sheets.' };
     },
-    [firebaseUser, accessToken, loadSpreadsheet]
+    [sessionUser, accessToken, loadSpreadsheet]
   );
 
   const disconnectSpreadsheet = useCallback(() => {
-    if (firebaseUser) {
-      setStoredSheetId(firebaseUser.uid, null);
-    }
+    setStoredSheetId(null);
     clearAllTimers();
     dirtyTabsRef.current.clear();
     latestSchoolRef.current = null;
@@ -442,12 +437,12 @@ export function useRkasStore() {
     setSpreadsheetTitle('');
     setSheetError(null);
     setSchoolReadyState('disconnected');
-  }, [firebaseUser, clearAllTimers]);
+  }, [clearAllTimers]);
 
   const reloadFromSpreadsheet = useCallback(async (): Promise<boolean> => {
-    if (!firebaseUser || !accessToken || !spreadsheetId) return false;
-    return loadSpreadsheet(firebaseUser, accessToken, spreadsheetId);
-  }, [firebaseUser, accessToken, spreadsheetId, loadSpreadsheet]);
+    if (!sessionUser || !accessToken || !spreadsheetId) return false;
+    return loadSpreadsheet(sessionUser, accessToken, spreadsheetId);
+  }, [sessionUser, accessToken, spreadsheetId, loadSpreadsheet]);
 
   const mergedKegiatanList = useMemo<RefKegiatan[]>(() => {
     const isReplaceAll = kegiatanChunks.some(
@@ -556,8 +551,8 @@ export function useRkasStore() {
 
   const initializeSchool = useCallback(
     async (withStarterItems: boolean) => {
-      if (!firebaseUser || !accessToken || !spreadsheetId) return;
-      const uid = firebaseUser.uid;
+      if (!sessionUser || !accessToken || !spreadsheetId) return;
+      const uid = sessionUser.uid;
       const schoolId = sanitizeId(`school_${uid}`);
       const defaultSchool = createDefaultSchoolProfile(uid, schoolId);
       const starterItems = withStarterItems ? createStarterBudgetItems(uid, schoolId) : [];
@@ -568,8 +563,8 @@ export function useRkasStore() {
       setItems(starterItems);
       setUserProfile({
         uid,
-        email: firebaseUser.email || 'user@sekolah.sch.id',
-        displayName: firebaseUser.displayName || 'Bendahara Sekolah',
+        email: sessionUser.email || 'user@sekolah.sch.id',
+        displayName: sessionUser.displayName || 'Bendahara Sekolah',
         role: 'bendahara',
         nip: defaultSchool.nip_bendahara,
         schoolId,
@@ -594,7 +589,7 @@ export function useRkasStore() {
         handleSheetsError(err, 'Gagal menginisialisasi data sekolah di Google Sheets.');
       }
     },
-    [firebaseUser, accessToken, spreadsheetId, handleSheetsError]
+    [sessionUser, accessToken, spreadsheetId, handleSheetsError]
   );
 
   const updateSchoolProfile = useCallback(
@@ -619,7 +614,7 @@ export function useRkasStore() {
     savedUlangan: number;
     message: string;
   }> => {
-    if (!firebaseUser || !accessToken || !spreadsheetId || !latestSchoolRef.current) {
+    if (!sessionUser || !accessToken || !spreadsheetId || !latestSchoolRef.current) {
       return {
         ok: false,
         savedItems: 0,
@@ -664,7 +659,7 @@ export function useRkasStore() {
         message: `Gagal menyimpan ke Google Sheets: ${msg}`,
       };
     }
-  }, [firebaseUser, accessToken, spreadsheetId, clearAllTimers, flushTab]);
+  }, [sessionUser, accessToken, spreadsheetId, clearAllTimers, flushTab]);
 
   const setBudgetItemsDirectly = useCallback(
     async (nextList: BudgetItem[]) => {
@@ -687,7 +682,7 @@ export function useRkasStore() {
       overrideHarga?: number
     ) => {
       const currentSchool = latestSchoolRef.current;
-      if (!firebaseUser || !currentSchool) return;
+      if (!sessionUser || !currentSchool) return;
       const itemId = sanitizeId(`item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
       const harga =
         overrideHarga !== undefined && overrideHarga >= 0 ? overrideHarga : barang.harga_satuan;
@@ -695,7 +690,7 @@ export function useRkasStore() {
       const newItem: BudgetItem = recalcBudgetItem({
         id: itemId,
         schoolId: currentSchool.id,
-        ownerUid: firebaseUser.uid,
+        ownerUid: sessionUser.uid,
         kegiatan_id: kegiatan.id.slice(0, 64),
         kode_program_snp: kegiatan.kode_program_snp.slice(0, 16),
         nama_snp: kegiatan.nama_snp.slice(0, 200),
@@ -724,7 +719,7 @@ export function useRkasStore() {
 
       await setBudgetItemsDirectly([...latestItemsRef.current, newItem]);
     },
-    [firebaseUser, setBudgetItemsDirectly]
+    [sessionUser, setBudgetItemsDirectly]
   );
 
   const updateBudgetItem = useCallback(
@@ -758,7 +753,7 @@ export function useRkasStore() {
   const resetWorksheet = useCallback(
     async (mode: 'RESET_VOLUMES' | 'CLEAR_ALL' | 'RESTORE_TEMPLATE') => {
       const currentSchool = latestSchoolRef.current;
-      if (!firebaseUser || !currentSchool) return;
+      if (!sessionUser || !currentSchool) return;
 
       if (mode === 'RESET_VOLUMES') {
         const nextList = latestItemsRef.current.map((it) =>
@@ -771,11 +766,11 @@ export function useRkasStore() {
       } else if (mode === 'CLEAR_ALL') {
         await setBudgetItemsDirectly([]);
       } else {
-        const starterItems = createStarterBudgetItems(firebaseUser.uid, currentSchool.id);
+        const starterItems = createStarterBudgetItems(sessionUser.uid, currentSchool.id);
         await setBudgetItemsDirectly(starterItems);
       }
     },
-    [firebaseUser, setBudgetItemsDirectly]
+    [sessionUser, setBudgetItemsDirectly]
   );
 
   const updateItemRevision = useCallback(
@@ -808,7 +803,7 @@ export function useRkasStore() {
       }>
     ): Promise<number> => {
       const currentSchool = latestSchoolRef.current;
-      if (!firebaseUser || !currentSchool || requests.length === 0) return 0;
+      if (!sessionUser || !currentSchool || requests.length === 0) return 0;
       if (currentSchool.status_pengesahan === 'disetujui') return 0;
 
       const stamp = Date.now();
@@ -874,7 +869,7 @@ export function useRkasStore() {
           recalcBudgetItem({
             id: newId,
             schoolId: currentSchool.id,
-            ownerUid: firebaseUser.uid,
+            ownerUid: sessionUser.uid,
             kegiatan_id: (targetKegiatan.id || 'KEG_CUSTOM').slice(0, 64),
             kode_program_snp: targetKegiatan.kode_program_snp.slice(0, 16),
             nama_snp: targetKegiatan.nama_snp.slice(0, 200),
@@ -913,7 +908,7 @@ export function useRkasStore() {
       await setBudgetItemsDirectly([...latestItemsRef.current, ...createdItems]);
       return createdItems.length;
     },
-    [firebaseUser, setBudgetItemsDirectly]
+    [sessionUser, setBudgetItemsDirectly]
   );
 
   const editItemAndKegiatan = useCallback(
@@ -1013,7 +1008,7 @@ export function useRkasStore() {
   const addCustomRef = useCallback(
     async (ref: Omit<RefRekeningBarang, 'id' | 'isCustom'>) => {
       const currentSchool = latestSchoolRef.current;
-      if (!firebaseUser || !currentSchool) return;
+      if (!sessionUser || !currentSchool) return;
       const refId = sanitizeId(`ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
       const next: RefRekeningBarang = {
         ...ref,
@@ -1031,7 +1026,7 @@ export function useRkasStore() {
       setCustomRefs(nextList);
       await flushTab('CUSTOM_REFS');
     },
-    [firebaseUser, flushTab]
+    [sessionUser, flushTab]
   );
 
   const deleteCustomRef = useCallback(
@@ -1050,13 +1045,13 @@ export function useRkasStore() {
       initial?: Partial<Pick<HonorEntry, 'nama' | 'nuptk' | 'jabatan' | 'honor_per_bulan'>>
     ) => {
       const currentSchool = latestSchoolRef.current;
-      if (!firebaseUser || !currentSchool) return;
+      if (!sessionUser || !currentSchool) return;
       const entryId = sanitizeId(`hnr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
       const honorBulan = Math.max(0, Math.round(Number(initial?.honor_per_bulan) || 0));
       const newEntry: HonorEntry = {
         id: entryId,
         schoolId: currentSchool.id,
-        ownerUid: firebaseUser.uid,
+        ownerUid: sessionUser.uid,
         kelompok,
         nama: (initial?.nama || '').slice(0, 160),
         nuptk: (initial?.nuptk || '').slice(0, 40),
@@ -1069,7 +1064,7 @@ export function useRkasStore() {
       setHonorEntries(nextList);
       await flushTab('HONOR');
     },
-    [firebaseUser, flushTab]
+    [sessionUser, flushTab]
   );
 
   const updateHonorEntry = useCallback(
@@ -1121,7 +1116,7 @@ export function useRkasStore() {
       sumberDana?: string;
     }): Promise<{ syncedCount: number; skippedCount: number; totalAnnual: number }> => {
       const currentSchool = latestSchoolRef.current;
-      if (!firebaseUser || !currentSchool) {
+      if (!sessionUser || !currentSchool) {
         return { syncedCount: 0, skippedCount: 0, totalAnnual: 0 };
       }
       await flushTab('HONOR');
@@ -1228,7 +1223,7 @@ export function useRkasStore() {
         const budgetItem = recalcBudgetItem({
           id: itemId,
           schoolId: currentSchool.id,
-          ownerUid: firebaseUser.uid,
+          ownerUid: sessionUser.uid,
           kegiatan_id: keg.id.slice(0, 64),
           kode_program_snp: keg.kode_program_snp.slice(0, 16),
           nama_snp: keg.nama_snp.slice(0, 200),
@@ -1265,7 +1260,7 @@ export function useRkasStore() {
         totalAnnual,
       };
     },
-    [firebaseUser, flushTab, kegiatanChunks.length, mergedKegiatanList, setBudgetItemsDirectly]
+    [sessionUser, flushTab, kegiatanChunks.length, mergedKegiatanList, setBudgetItemsDirectly]
   );
 
   const addUlanganEntry = useCallback(
@@ -1278,7 +1273,7 @@ export function useRkasStore() {
       >
     ) => {
       const currentSchool = latestSchoolRef.current;
-      if (!firebaseUser || !currentSchool) return;
+      if (!sessionUser || !currentSchool) return;
       const entryId = sanitizeId(`uh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
       const jumlahSiswa = Math.max(0, Math.round(Number(initial?.jumlah_siswa) || 0));
       const lembar =
@@ -1301,7 +1296,7 @@ export function useRkasStore() {
       const entry: UlanganEntry = {
         id: entryId,
         schoolId: currentSchool.id,
-        ownerUid: firebaseUser.uid,
+        ownerUid: sessionUser.uid,
         kelas: (initial?.kelas || '').slice(0, 120),
         jumlah_siswa: jumlahSiswa,
         lembar,
@@ -1316,12 +1311,12 @@ export function useRkasStore() {
       setUlanganEntries(nextList);
       await flushTab('ULANGAN');
     },
-    [firebaseUser, flushTab]
+    [sessionUser, flushTab]
   );
 
   const addUlanganTemplateKelas1To6 = useCallback(async () => {
     const currentSchool = latestSchoolRef.current;
-    if (!firebaseUser || !currentSchool) return;
+    if (!sessionUser || !currentSchool) return;
     const roman = ['I', 'II', 'III', 'IV', 'V', 'VI'];
     const baseStamp = Date.now();
     const created: UlanganEntry[] = roman.map((label, idx) => {
@@ -1337,7 +1332,7 @@ export function useRkasStore() {
       return {
         id: entryId,
         schoolId: currentSchool.id,
-        ownerUid: firebaseUser.uid,
+        ownerUid: sessionUser.uid,
         kelas: `Kelas ${label}`,
         jumlah_siswa: jumlahSiswa,
         lembar,
@@ -1352,7 +1347,7 @@ export function useRkasStore() {
     latestUlanganRef.current = nextList;
     setUlanganEntries(nextList);
     await flushTab('ULANGAN');
-  }, [firebaseUser, flushTab]);
+  }, [sessionUser, flushTab]);
 
   const updateUlanganEntry = useCallback(
     (
@@ -1429,7 +1424,7 @@ export function useRkasStore() {
       sumberDana?: string;
     }): Promise<{ syncedCount: number; skippedCount: number; totalAnnual: number }> => {
       const currentSchool = latestSchoolRef.current;
-      if (!firebaseUser || !currentSchool) {
+      if (!sessionUser || !currentSchool) {
         return { syncedCount: 0, skippedCount: 0, totalAnnual: 0 };
       }
       await flushTab('ULANGAN');
@@ -1499,7 +1494,7 @@ export function useRkasStore() {
         const budgetItem = recalcBudgetItem({
           id: itemId,
           schoolId: currentSchool.id,
-          ownerUid: firebaseUser.uid,
+          ownerUid: sessionUser.uid,
           kegiatan_id: keg.id.slice(0, 64),
           kode_program_snp: keg.kode_program_snp.slice(0, 16),
           nama_snp: keg.nama_snp.slice(0, 200),
@@ -1536,7 +1531,7 @@ export function useRkasStore() {
         totalAnnual,
       };
     },
-    [firebaseUser, flushTab, kegiatanChunks.length, mergedKegiatanList, setBudgetItemsDirectly]
+    [sessionUser, flushTab, kegiatanChunks.length, mergedKegiatanList, setBudgetItemsDirectly]
   );
 
   const importCatalogFromExcel = useCallback(
@@ -1548,7 +1543,7 @@ export function useRkasStore() {
         replaceExisting: boolean;
       }
     ) => {
-      if (!firebaseUser || !latestSchoolRef.current || parsedItems.length === 0) return;
+      if (!sessionUser || !latestSchoolRef.current || parsedItems.length === 0) return;
       const baseChunks = options.replaceExisting
         ? latestCatalogChunksRef.current.filter(
             (c) =>
@@ -1597,7 +1592,7 @@ export function useRkasStore() {
         throw err;
       }
     },
-    [firebaseUser, flushTab]
+    [sessionUser, flushTab]
   );
 
   const deleteUploadedBatch = useCallback(
@@ -1746,7 +1741,7 @@ export function useRkasStore() {
         replacePreviousUploads: boolean;
       }
     ) => {
-      if (!firebaseUser || !latestSchoolRef.current || parsedItems.length === 0) return;
+      if (!sessionUser || !latestSchoolRef.current || parsedItems.length === 0) return;
       const baseChunks =
         options.replacePreviousUploads || options.mode === 'REPLACE_ALL'
           ? latestKegiatanChunksRef.current.filter((c) => c.id === MANUAL_KEGIATAN_CHUNK_ID)
@@ -1792,7 +1787,7 @@ export function useRkasStore() {
         throw err;
       }
     },
-    [firebaseUser, flushTab]
+    [sessionUser, flushTab]
   );
 
   const addOrUpdateManualKegiatan = useCallback(
@@ -1800,7 +1795,7 @@ export function useRkasStore() {
       input: Omit<RefKegiatan, 'id' | 'isCustom' | 'sourceType'>,
       editingItemId?: string
     ) => {
-      if (!firebaseUser || !latestSchoolRef.current) return;
+      if (!sessionUser || !latestSchoolRef.current) return;
       const cleanKode = normalizeKodeKegiatan(input.kode_kegiatan).slice(0, 20);
       const cleanUraian = input.uraian_kegiatan.trim().slice(0, 350);
       if (!cleanKode || !cleanUraian) return;
@@ -1859,7 +1854,7 @@ export function useRkasStore() {
       setKegiatanChunks(nextChunks);
       await flushTab('KEGIATAN_ITEMS');
     },
-    [firebaseUser, flushTab]
+    [sessionUser, flushTab]
   );
 
   const deleteManualKegiatan = useCallback(
@@ -1926,7 +1921,7 @@ export function useRkasStore() {
   const restoreJsonBackup = useCallback(
     async (file: File): Promise<{ ok: boolean; message: string }> => {
       const currentSchool = latestSchoolRef.current;
-      if (!firebaseUser || !currentSchool) {
+      if (!sessionUser || !currentSchool) {
         return { ok: false, message: 'Sesi sekolah belum aktif.' };
       }
       try {
@@ -1939,14 +1934,14 @@ export function useRkasStore() {
           ...currentSchool,
           ...parsed.school,
           id: currentSchool.id,
-          ownerUid: firebaseUser.uid,
+          ownerUid: sessionUser.uid,
         };
         const nextItems = parsed.items.map((raw) =>
           recalcBudgetItem({
             ...raw,
             id: sanitizeId(raw.id || `item_${Math.random().toString(36).slice(2, 9)}`),
             schoolId: currentSchool.id,
-            ownerUid: firebaseUser.uid,
+            ownerUid: sessionUser.uid,
           })
         );
         latestSchoolRef.current = nextSchool;
@@ -1960,7 +1955,7 @@ export function useRkasStore() {
           const nextHonor = parsed.honorEntries.map((h) => ({
             ...h,
             schoolId: currentSchool.id,
-            ownerUid: firebaseUser.uid,
+            ownerUid: sessionUser.uid,
           }));
           latestHonorRef.current = nextHonor;
           setHonorEntries(nextHonor);
@@ -1970,7 +1965,7 @@ export function useRkasStore() {
           const nextUlangan = parsed.ulanganEntries.map((u) => ({
             ...u,
             schoolId: currentSchool.id,
-            ownerUid: firebaseUser.uid,
+            ownerUid: sessionUser.uid,
           }));
           latestUlanganRef.current = nextUlangan;
           setUlanganEntries(nextUlangan);
@@ -1988,14 +1983,14 @@ export function useRkasStore() {
         };
       }
     },
-    [firebaseUser, flushTab]
+    [sessionUser, flushTab]
   );
 
   return {
     authReady,
     needsAuth,
     authExpired,
-    firebaseUser,
+    sessionUser,
     accessToken,
     userProfile,
     activeRoleView,

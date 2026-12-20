@@ -93,8 +93,8 @@ interface RkasWorksheetProps {
   onDuplicateItems?: (requests: DuplicateBudgetItemPayload[]) => Promise<number>;
   onEditItemAndKegiatan?: (itemId: string, params: EditItemAndKegiatanPayload) => Promise<void>;
   onReassignKegiatanGroup?: (sourceKodeKegiatan: string, targetKegiatan: RefKegiatan) => Promise<number>;
-  onSaveToFirebase?: () => Promise<{ ok: boolean; message: string }>;
-  savingToFirebase?: boolean;
+  onSaveToSheets?: () => Promise<{ ok: boolean; message: string }>;
+  savingToSheets?: boolean;
   hasUnsavedChanges?: boolean;
 }
 
@@ -146,8 +146,8 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   onDuplicateItems,
   onEditItemAndKegiatan,
   onReassignKegiatanGroup,
-  onSaveToFirebase,
-  savingToFirebase = false,
+  onSaveToSheets,
+  savingToSheets = false,
   hasUnsavedChanges = false,
 }) => {
   const [internalSearchTerm, setInternalSearchTerm] = useState('');
@@ -940,12 +940,12 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                 )}
               </div>
 
-              {onSaveToFirebase && (
+              {onSaveToSheets && (
                 <button
                   type="button"
-                  disabled={savingToFirebase}
+                  disabled={savingToSheets}
                   onClick={async () => {
-                    const res = await onSaveToFirebase();
+                    const res = await onSaveToSheets();
                     setWorksheetNotice(res.message);
                   }}
                   title="Simpan seluruh perubahan Kertas Kerja ke Google Sheets"
@@ -953,7 +953,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>
-                    {savingToFirebase
+                    {savingToSheets
                       ? 'Menyimpan...'
                       : hasUnsavedChanges
                       ? 'Simpan ke Sheet*'

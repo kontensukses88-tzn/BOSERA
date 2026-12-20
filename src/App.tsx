@@ -77,7 +77,7 @@ export default function App() {
     authReady,
     needsAuth,
     authExpired,
-    firebaseUser,
+    sessionUser,
     accessToken,
     userProfile,
     activeRoleView,
@@ -187,7 +187,7 @@ export default function App() {
   );
 
   const raporPbd = useRaporPbd({
-    firebaseUser,
+    sessionUser,
     accessToken,
     spreadsheetId,
     school,
@@ -256,7 +256,7 @@ export default function App() {
   }
 
   // Unauthenticated Portal
-  if (needsAuth || !firebaseUser) {
+  if (needsAuth || !sessionUser) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col">
         <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-8">
@@ -285,7 +285,7 @@ export default function App() {
                 Aplikasi Penyusunan RKAS Sekolah dengan Database Google Sheets
               </h1>
               <p className="text-sm text-slate-600 leading-relaxed max-w-2xl">
-                Hubungkan akun Google Anda untuk menyimpan seluruh data Kertas Kerja RKAS, profil sekolah, analisis honorarium, ulangan harian, master referensi ({REF_KEGIATAN_LIST.length} kegiatan ARKAS 4 & {CATALOG_STATS.total.toLocaleString('id-ID')} katalog), serta Rapor Pendidikan langsung ke dalam Google Sheets milik sekolah Anda.
+                Hubungkan langsung ke Google Sheets untuk menyimpan seluruh data Kertas Kerja RKAS, profil sekolah, analisis honorarium, ulangan harian, master referensi ({REF_KEGIATAN_LIST.length} kegiatan ARKAS 4 & {CATALOG_STATS.total.toLocaleString('id-ID')} katalog), serta Rapor Pendidikan tanpa Firebase.
               </p>
             </div>
 
@@ -356,7 +356,7 @@ export default function App() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <div className="text-xs text-slate-500">
-                Masuk sebagai {firebaseUser.email}
+                {sessionUser.displayName} · {sessionUser.email}
               </div>
               <h1 className="text-xl font-bold text-slate-900 mt-1">
                 Hubungkan Database Google Sheets
@@ -569,10 +569,7 @@ export default function App() {
     );
   }
 
-  const effectiveRole: UserRole =
-    school.ownerUid === firebaseUser.uid
-      ? activeRoleView
-      : userProfile?.role || 'bendahara';
+  const effectiveRole: UserRole = activeRoleView;
 
   const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Kertas Kerja RKAS';
 
@@ -700,8 +697,7 @@ export default function App() {
             </div>
           </div>
 
-          {school.ownerUid === firebaseUser.uid && (
-            <div>
+          <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">
                 Peran Aktif Kertas Kerja
               </label>
@@ -715,13 +711,12 @@ export default function App() {
                 <option value="pengawas">Pengawas Bina (Verifikator)</option>
               </select>
             </div>
-          )}
 
           <div className="text-[11px] text-slate-500 space-y-0.5">
             <div className="font-medium text-slate-800 truncate">
-              {firebaseUser.displayName || firebaseUser.email}
+              {userProfile?.displayName || sessionUser.displayName}
             </div>
-            <div className="truncate">{firebaseUser.email}</div>
+            <div className="truncate">{sessionUser.email}</div>
             {savingState !== 'idle' && (
               <div className="text-slate-500 pt-0.5">
                 {savingState === 'saving'
@@ -938,8 +933,8 @@ export default function App() {
               onDuplicateItems={duplicateBudgetItems}
               onEditItemAndKegiatan={editItemAndKegiatan}
               onReassignKegiatanGroup={reassignKegiatanGroup}
-              onSaveToFirebase={handleManualSave}
-              savingToFirebase={manualSaving || savingState === 'saving'}
+              onSaveToSheets={handleManualSave}
+              savingToSheets={manualSaving || savingState === 'saving'}
               hasUnsavedChanges={hasUnsavedChanges}
             />
           )}
