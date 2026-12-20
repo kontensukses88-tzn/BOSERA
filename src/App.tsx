@@ -285,7 +285,7 @@ export default function App() {
                 Aplikasi Penyusunan RKAS Sekolah dengan Database Google Sheets
               </h1>
               <p className="text-sm text-slate-600 leading-relaxed max-w-2xl">
-                Hubungkan langsung ke Google Sheets untuk menyimpan seluruh data Kertas Kerja RKAS, profil sekolah, analisis honorarium, ulangan harian, master referensi ({REF_KEGIATAN_LIST.length} kegiatan ARKAS 4 & {CATALOG_STATS.total.toLocaleString('id-ID')} katalog), serta Rapor Pendidikan tanpa Firebase.
+                Hubungkan akun Google Anda untuk menyimpan seluruh data Kertas Kerja RKAS, profil sekolah, analisis honorarium, ulangan harian, master referensi ({REF_KEGIATAN_LIST.length} kegiatan ARKAS 4 & {CATALOG_STATS.total.toLocaleString('id-ID')} katalog), serta Rapor Pendidikan langsung ke Google Sheets milik sekolah Anda (tanpa database Firestore).
               </p>
             </div>
 

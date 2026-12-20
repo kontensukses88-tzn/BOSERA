@@ -1,3 +1,14 @@
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
+import appletConfig from '../../firebase-applet-config.json';
+
 export const SHEETS_SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
 ] as const;
@@ -8,9 +19,6 @@ export interface GoogleSessionUser {
   displayName: string;
 }
 
-const DEFAULT_GOOGLE_CLIENT_ID =
-  '896072650082-53fghnn41p29373vco0nljbof71okng5.apps.googleusercontent.com';
-
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 
 interface TokenResponse {
@@ -18,7 +26,6 @@ interface TokenResponse {
   expires_in?: number | string;
   error?: string;
   error_description?: string;
-  scope?: string;
 }
 
 interface TokenClientError {
@@ -48,15 +55,47 @@ declare global {
   }
 }
 
+function getCustomGoogleClientId(): string {
+  return (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || '';
+}
+
+export const isUsingCustomGisAuth = (): boolean => Boolean(getCustomGoogleClientId());
+
+// Lazy-initialize Firebase Auth ONLY when no custom VITE_GOOGLE_CLIENT_ID is provided.
+// No Firestore or Firebase database is initialized or accessed anywhere in this app.
+let authInstance: ReturnType<typeof getAuth> | null = null;
+let googleProviderInstance: GoogleAuthProvider | null = null;
+let isSigningIn = false;
+
+function ensureAuthBroker() {
+  if (!authInstance) {
+    const app = initializeApp(appletConfig);
+    authInstance = getAuth(app);
+  }
+  if (!googleProviderInstance) {
+    googleProviderInstance = new GoogleAuthProvider();
+    for (const scope of SHEETS_SCOPES) {
+      googleProviderInstance.addScope(scope);
+    }
+    googleProviderInstance.setCustomParameters({
+      prompt: 'select_account',
+    });
+  }
+  return { auth: authInstance, provider: googleProviderInstance };
+}
+
+function mapFirebaseUser(user: User): GoogleSessionUser {
+  return {
+    uid: user.uid,
+    email: user.email || 'Akses Google Sheets Aktif',
+    displayName: user.displayName || user.email || 'Pengelola Google Sheets',
+  };
+}
+
 // Strictly in-memory OAuth access token cache (never stored in localStorage/sessionStorage).
 let cachedAccessToken: string | null = null;
 let cachedTokenExpiresAt = 0;
 let cachedSessionUser: GoogleSessionUser | null = null;
-
-function getGoogleClientId(): string {
-  const fromEnv = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim();
-  return fromEnv || DEFAULT_GOOGLE_CLIENT_ID;
-}
 
 function loadGisScript(timeoutMs = 10_000): Promise<void> {
   if (window.google?.accounts?.oauth2) {
@@ -127,20 +166,49 @@ export const clearAccessToken = (): void => {
   cachedSessionUser = null;
 };
 
-export const signInWithGoogleSheets = async (): Promise<{
+export const initGoogleAuth = (
+  onAuthSuccess?: (user: GoogleSessionUser, token: string) => void,
+  onAuthFailure?: () => void
+): (() => void) => {
+  if (isUsingCustomGisAuth()) {
+    const token = getAccessToken();
+    const user = getSessionUser();
+    if (token && user) {
+      onAuthSuccess?.(user, token);
+    } else {
+      onAuthFailure?.();
+    }
+    return () => {};
+  }
+
+  const { auth } = ensureAuthBroker();
+  return onAuthStateChanged(auth, (user: User | null) => {
+    if (user) {
+      const token = getAccessToken();
+      if (token) {
+        const mapped = mapFirebaseUser(user);
+        cachedSessionUser = mapped;
+        onAuthSuccess?.(mapped, token);
+      } else if (!isSigningIn) {
+        clearAccessToken();
+        onAuthFailure?.();
+      }
+    } else {
+      clearAccessToken();
+      onAuthFailure?.();
+    }
+  });
+};
+
+async function signInWithCustomGis(clientId: string): Promise<{
   user: GoogleSessionUser;
   accessToken: string;
-}> => {
+}> {
   await loadGisScript();
 
   const oauth2 = window.google?.accounts?.oauth2;
   if (!oauth2) {
     throw new Error('Layanan otorisasi Google belum tersedia di browser ini.');
-  }
-
-  const clientId = getGoogleClientId();
-  if (!clientId) {
-    throw new Error('VITE_GOOGLE_CLIENT_ID belum dikonfigurasi.');
   }
 
   return new Promise((resolve, reject) => {
@@ -169,23 +237,13 @@ export const signInWithGoogleSheets = async (): Promise<{
               return;
             }
             const desc = response.error_description || response.error;
-            if (/origin/i.test(desc)) {
-              finishError(
-                new Error(
-                  `Origin ${window.location.origin} belum terdaftar pada Authorized JavaScript origins OAuth Client ID di Google Cloud Console.`
-                )
-              );
-              return;
-            }
             finishError(new Error(`Gagal mendapatkan izin Google Sheets: ${desc}`));
             return;
           }
 
           if (!response.access_token) {
             finishError(
-              new Error(
-                'Token akses Google Sheets tidak diterima. Silakan coba kembali.'
-              )
+              new Error('Token akses Google Sheets tidak diterima. Silakan coba kembali.')
             );
             return;
           }
@@ -207,9 +265,7 @@ export const signInWithGoogleSheets = async (): Promise<{
         },
         error_callback: (err: TokenClientError) => {
           if (err?.type === 'popup_closed') {
-            finishError(
-              new Error('Jendela otorisasi Google ditutup sebelum selesai.')
-            );
+            finishError(new Error('Jendela otorisasi Google ditutup sebelum selesai.'));
           } else if (err?.type === 'popup_failed_to_open') {
             finishError(
               new Error(
@@ -220,7 +276,7 @@ export const signInWithGoogleSheets = async (): Promise<{
             finishError(
               new Error(
                 err?.message ||
-                  `Gagal membuka otorisasi Google Sheets. Jika muncul error origin_mismatch, tambahkan ${window.location.origin} ke Authorized JavaScript origins di Google Cloud Console.`
+                  `Gagal membuka otorisasi Google Sheets. Pastikan ${window.location.origin} sudah terdaftar di Authorized JavaScript origins Google Cloud Console.`
               )
             );
           }
@@ -236,20 +292,58 @@ export const signInWithGoogleSheets = async (): Promise<{
       );
     }
   });
+}
+
+export const signInWithGoogleSheets = async (): Promise<{
+  user: GoogleSessionUser;
+  accessToken: string;
+}> => {
+  const customClientId = getCustomGoogleClientId();
+  if (customClientId) {
+    return signInWithCustomGis(customClientId);
+  }
+
+  // Default AI Studio preview OAuth broker flow (strictly for obtaining Google Sheets token;
+  // zero Firestore or Firebase database calls are made).
+  const { auth, provider } = ensureAuthBroker();
+  try {
+    isSigningIn = true;
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error(
+        'Gagal mendapatkan izin akses Google Sheets dari akun Google. Silakan coba masuk kembali.'
+      );
+    }
+    const mapped = mapFirebaseUser(result.user);
+    cachedAccessToken = credential.accessToken;
+    cachedTokenExpiresAt = Date.now() + 55 * 60 * 1000;
+    cachedSessionUser = mapped;
+    return { user: mapped, accessToken: cachedAccessToken };
+  } finally {
+    isSigningIn = false;
+  }
 };
 
 export const signOutGoogleSheets = async (): Promise<void> => {
   const tokenToRevoke = cachedAccessToken;
   clearAccessToken();
 
-  if (tokenToRevoke && window.google?.accounts?.oauth2?.revoke) {
-    await new Promise<void>((resolve) => {
-      try {
-        window.google!.accounts!.oauth2!.revoke(tokenToRevoke, () => resolve());
-        window.setTimeout(() => resolve(), 1500);
-      } catch {
-        resolve();
-      }
-    });
+  if (isUsingCustomGisAuth()) {
+    if (tokenToRevoke && window.google?.accounts?.oauth2?.revoke) {
+      await new Promise<void>((resolve) => {
+        try {
+          window.google!.accounts!.oauth2!.revoke(tokenToRevoke, () => resolve());
+          window.setTimeout(() => resolve(), 1500);
+        } catch {
+          resolve();
+        }
+      });
+    }
+    return;
+  }
+
+  if (authInstance) {
+    await signOut(authInstance);
   }
 };

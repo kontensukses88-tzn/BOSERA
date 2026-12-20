@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clearAccessToken,
-  getAccessToken,
-  getSessionUser,
   GoogleSessionUser,
+  initGoogleAuth,
   signInWithGoogleSheets,
   signOutGoogleSheets,
 } from '../services/googleAuth';
@@ -312,22 +311,26 @@ export function useRkasStore() {
     [handleSheetsError]
   );
 
-  // Initialize direct Google Sheets session state (in-memory only, no Firebase)
+  // Initialize Google Sheets OAuth session listener (in-memory token only, zero Firestore)
   useEffect(() => {
-    const existingToken = getAccessToken();
-    const existingUser = getSessionUser();
-    if (existingToken && existingUser) {
-      setSessionUser(existingUser);
-      setAccessToken(existingToken);
-      setAuthExpired(false);
-      setNeedsAuth(false);
-    } else {
-      setSessionUser(null);
-      setAccessToken(null);
-      setNeedsAuth(true);
-    }
-    setAuthReady(true);
-  }, []);
+    const unsub = initGoogleAuth(
+      (signedInUser, token) => {
+        setSessionUser(signedInUser);
+        setAccessToken(token);
+        setAuthExpired(false);
+        setNeedsAuth(false);
+        setAuthReady(true);
+      },
+      () => {
+        setSessionUser(null);
+        setAccessToken(null);
+        setNeedsAuth(true);
+        setAuthReady(true);
+        resetAllData();
+      }
+    );
+    return unsub;
+  }, [resetAllData]);
 
   // Auto-load saved spreadsheet once connected with a fresh token
   useEffect(() => {
