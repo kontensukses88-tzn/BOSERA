@@ -1,18 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  clearAccessToken,
-  GoogleSessionUser,
-  initGoogleAuth,
-  signInWithGoogleSheets,
-  signOutGoogleSheets,
-} from '../services/googleAuth';
+  dbDelete,
+  dbSet,
+  GasSyncConfig,
+  loadWorkspaceFromLocalDb,
+} from '../services/localDb';
 import {
   CatalogChunkRecord,
-  createRkasSpreadsheet,
-  extractSpreadsheetId,
-  getSpreadsheetUrl,
   KegiatanChunkRecord,
-  loadAllFromSpreadsheet,
   MAX_IMPORT_ROWS,
   RaporSpreadsheetData,
   serializeBudgetItemRow,
@@ -20,12 +15,17 @@ import {
   serializeCustomRefRow,
   serializeHonorRow,
   serializeKegiatanChunks,
+  serializeRaporMetaRows,
+  serializeRaporRows,
   serializeSchoolRow,
   serializeUlanganRow,
-  SheetsApiError,
-  TAB_NAMES,
-  writeTabRows,
+  SheetTabKey,
 } from '../services/sheetsDb';
+import {
+  pingGasEndpoint,
+  pullAllFromGas,
+  pushAllTabsToGas,
+} from '../services/sheetsGas';
 import {
   BackupPayload,
   BudgetItem,
@@ -35,7 +35,6 @@ import {
   RefRekeningBarang,
   SchoolProfile,
   UlanganEntry,
-  UserProfile,
   UserRole,
 } from '../types/rkas';
 import { REF_KEGIATAN_LIST } from '../data/refKegiatan';
@@ -48,6 +47,8 @@ import {
   recalcBudgetItem,
 } from '../utils/rkasMath';
 
+const DEFAULT_OWNER_UID = 'local_school';
+const DEFAULT_SCHOOL_ID = 'school_sdn2_padasuka_2027';
 const MANUAL_KEGIATAN_CHUNK_ID = 'keg_manual_school';
 const EMPTY_RAPOR: RaporSpreadsheetData = {
   meta: null,
@@ -61,38 +62,20 @@ function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
 }
 
-function getStoredSheetId(): string | null {
-  try {
-    return localStorage.getItem('rkas_last_sheet_id') || null;
-  } catch {
-    return null;
-  }
-}
-
-function setStoredSheetId(sheetId: string | null): void {
-  try {
-    if (sheetId) {
-      localStorage.setItem('rkas_last_sheet_id', sheetId);
-    } else {
-      localStorage.removeItem('rkas_last_sheet_id');
-    }
-  } catch {
-    // Ignore storage errors
-  }
-}
+type LocalStoreKey =
+  | 'school'
+  | 'items'
+  | 'honorEntries'
+  | 'ulanganEntries'
+  | 'customRefs'
+  | 'catalogChunks'
+  | 'kegiatanChunks'
+  | 'rapor';
 
 export function useRkasStore() {
-  const [authReady, setAuthReady] = useState(false);
-  const [needsAuth, setNeedsAuth] = useState(true);
-  const [sessionUser, setSessionUser] = useState<GoogleSessionUser | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [activeRoleView, setActiveRoleView] = useState<UserRole>('bendahara');
-
-  const [spreadsheetId, setSpreadsheetId] = useState<string | null>(null);
-  const [spreadsheetTitle, setSpreadsheetTitle] = useState<string>('');
-  const [sheetError, setSheetError] = useState<string | null>(null);
-  const [authExpired, setAuthExpired] = useState(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [gasConfig, setGasConfig] = useState<GasSyncConfig | null>(null);
 
   const [school, setSchool] = useState<SchoolProfile | null>(null);
   const [items, setItems] = useState<BudgetItem[]>([]);
@@ -103,13 +86,10 @@ export function useRkasStore() {
   const [kegiatanChunks, setKegiatanChunks] = useState<KegiatanChunkRecord[]>([]);
   const [raporInitialData, setRaporInitialData] = useState<RaporSpreadsheetData>(EMPTY_RAPOR);
 
-  const [loadingData, setLoadingData] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
   const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
-  const [schoolReadyState, setSchoolReadyState] = useState<
-    'disconnected' | 'checking' | 'needs_setup' | 'ready'
-  >('disconnected');
 
   const latestSchoolRef = useRef<SchoolProfile | null>(null);
   const latestItemsRef = useRef<BudgetItem[]>([]);
@@ -118,13 +98,11 @@ export function useRkasStore() {
   const latestCustomRefsRef = useRef<RefRekeningBarang[]>([]);
   const latestCatalogChunksRef = useRef<CatalogChunkRecord[]>([]);
   const latestKegiatanChunksRef = useRef<KegiatanChunkRecord[]>([]);
-  const latestTokenRef = useRef<string | null>(null);
-  const latestSheetIdRef = useRef<string | null>(null);
+  const latestRaporRef = useRef<RaporSpreadsheetData>(EMPTY_RAPOR);
+  const latestGasConfigRef = useRef<GasSyncConfig | null>(null);
 
-  const dirtyTabsRef = useRef<Set<keyof typeof TAB_NAMES>>(new Set());
-  const debounceTimersRef = useRef<Map<keyof typeof TAB_NAMES, ReturnType<typeof setTimeout>>>(
-    new Map()
-  );
+  const dirtyKeysRef = useRef<Set<LocalStoreKey>>(new Set());
+  const debounceTimersRef = useRef<Map<LocalStoreKey, ReturnType<typeof setTimeout>>>(new Map());
 
   latestSchoolRef.current = school;
   latestItemsRef.current = items;
@@ -133,319 +111,315 @@ export function useRkasStore() {
   latestCustomRefsRef.current = customRefs;
   latestCatalogChunksRef.current = catalogChunks;
   latestKegiatanChunksRef.current = kegiatanChunks;
-  latestTokenRef.current = accessToken;
-  latestSheetIdRef.current = spreadsheetId;
+  latestRaporRef.current = raporInitialData;
+  latestGasConfigRef.current = gasConfig;
 
   const clearAllTimers = useCallback(() => {
     for (const t of debounceTimersRef.current.values()) clearTimeout(t);
     debounceTimersRef.current.clear();
   }, []);
 
-  const resetAllData = useCallback(() => {
-    clearAllTimers();
-    dirtyTabsRef.current.clear();
-    latestSchoolRef.current = null;
-    latestItemsRef.current = [];
-    latestHonorRef.current = [];
-    latestUlanganRef.current = [];
-    latestCustomRefsRef.current = [];
-    latestCatalogChunksRef.current = [];
-    latestKegiatanChunksRef.current = [];
-    setHasUnsavedChanges(false);
-    setLastSavedAt(null);
-    setUserProfile(null);
-    setSchool(null);
-    setItems([]);
-    setHonorEntries([]);
-    setUlanganEntries([]);
-    setCustomRefs([]);
-    setCatalogChunks([]);
-    setKegiatanChunks([]);
-    setRaporInitialData(EMPTY_RAPOR);
-    setSpreadsheetId(null);
-    setSpreadsheetTitle('');
-    setSheetError(null);
-    setSchoolReadyState('disconnected');
-  }, [clearAllTimers]);
-
-  const handleSheetsError = useCallback((err: unknown, fallbackMessage: string): string => {
-    if (err instanceof SheetsApiError && err.status === 401) {
-      clearAccessToken();
-      setAccessToken(null);
-      setAuthExpired(true);
-      setNeedsAuth(true);
-      const msg = 'Sesi akses Google Sheets telah berakhir. Silakan masuk kembali dengan Google.';
-      setSheetError(msg);
-      return msg;
-    }
+  const handleStorageError = useCallback((err: unknown, fallbackMessage: string): string => {
     const msg = err instanceof Error ? err.message : fallbackMessage;
-    setSheetError(msg);
+    setStorageError(msg);
     return msg;
   }, []);
 
-  const flushTab = useCallback(
-    async (tabKey: keyof typeof TAB_NAMES): Promise<void> => {
-      const token = latestTokenRef.current;
-      const sheetId = latestSheetIdRef.current;
-      const currentSchool = latestSchoolRef.current;
-      if (!token || !sheetId) return;
-
-      const existingTimer = debounceTimersRef.current.get(tabKey);
-      if (existingTimer) {
-        clearTimeout(existingTimer);
-        debounceTimersRef.current.delete(tabKey);
+  const flushKey = useCallback(
+    async (key: LocalStoreKey): Promise<void> => {
+      const prevTimer = debounceTimersRef.current.get(key);
+      if (prevTimer) {
+        clearTimeout(prevTimer);
+        debounceTimersRef.current.delete(key);
       }
 
-      let rows: Array<Array<string | number>> = [];
-      if (tabKey === 'SCHOOL') {
-        rows = currentSchool ? [serializeSchoolRow(currentSchool)] : [];
-      } else if (tabKey === 'BUDGET_ITEMS') {
-        rows = latestItemsRef.current.map(serializeBudgetItemRow);
-      } else if (tabKey === 'HONOR') {
-        rows = latestHonorRef.current.map(serializeHonorRow);
-      } else if (tabKey === 'ULANGAN') {
-        rows = latestUlanganRef.current.map(serializeUlanganRow);
-      } else if (tabKey === 'CUSTOM_REFS') {
-        const sId = currentSchool?.id || '';
-        const oUid = currentSchool?.ownerUid || '';
-        rows = latestCustomRefsRef.current.map((r) => serializeCustomRefRow(r, sId, oUid));
-      } else if (tabKey === 'CATALOG_ITEMS') {
-        rows = serializeCatalogChunks(latestCatalogChunksRef.current);
-      } else if (tabKey === 'KEGIATAN_ITEMS') {
-        rows = serializeKegiatanChunks(latestKegiatanChunksRef.current);
-      }
+      let value: unknown;
+      if (key === 'school') value = latestSchoolRef.current;
+      else if (key === 'items') value = latestItemsRef.current;
+      else if (key === 'honorEntries') value = latestHonorRef.current;
+      else if (key === 'ulanganEntries') value = latestUlanganRef.current;
+      else if (key === 'customRefs') value = latestCustomRefsRef.current;
+      else if (key === 'catalogChunks') value = latestCatalogChunksRef.current;
+      else if (key === 'kegiatanChunks') value = latestKegiatanChunksRef.current;
+      else value = latestRaporRef.current;
 
       setSavingState('saving');
       try {
-        await writeTabRows(token, sheetId, tabKey, rows);
-        dirtyTabsRef.current.delete(tabKey);
-        setHasUnsavedChanges(dirtyTabsRef.current.size > 0);
+        await dbSet(key, value);
+        dirtyKeysRef.current.delete(key);
+        setHasUnsavedChanges(dirtyKeysRef.current.size > 0);
         setLastSavedAt(new Date());
         setSavingState('saved');
-        setSheetError(null);
+        setStorageError(null);
       } catch (err) {
         setSavingState('error');
-        const msg = handleSheetsError(err, `Gagal menyimpan tab ${TAB_NAMES[tabKey]}.`);
+        const msg = handleStorageError(err, `Gagal menyimpan data "${key}".`);
         throw new Error(msg);
       }
     },
-    [handleSheetsError]
+    [handleStorageError]
   );
 
-  const scheduleTabFlush = useCallback(
-    (tabKey: keyof typeof TAB_NAMES, delayMs = 1000) => {
-      dirtyTabsRef.current.add(tabKey);
+  const scheduleKeyFlush = useCallback(
+    (key: LocalStoreKey, delayMs = 500) => {
+      dirtyKeysRef.current.add(key);
       setHasUnsavedChanges(true);
-      const prev = debounceTimersRef.current.get(tabKey);
+      const prev = debounceTimersRef.current.get(key);
       if (prev) clearTimeout(prev);
       const timer = setTimeout(() => {
-        debounceTimersRef.current.delete(tabKey);
-        flushTab(tabKey).catch((err) => {
-          console.error(`Auto-save failed for ${tabKey}:`, err);
+        debounceTimersRef.current.delete(key);
+        flushKey(key).catch((err) => {
+          console.error(`Auto-save failed for ${key}:`, err);
         });
       }, delayMs);
-      debounceTimersRef.current.set(tabKey, timer);
+      debounceTimersRef.current.set(key, timer);
     },
-    [flushTab]
+    [flushKey]
   );
 
-  const loadSpreadsheet = useCallback(
-    async (user: GoogleSessionUser, token: string, targetSheetId: string): Promise<boolean> => {
+  // Load workspace immediately from IndexedDB on mount (zero login gate, zero Firebase)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
       setLoadingData(true);
-      setSheetError(null);
-      setSchoolReadyState('checking');
       try {
-        const data = await loadAllFromSpreadsheet(token, targetSheetId);
-        setSpreadsheetId(targetSheetId);
-        setSpreadsheetTitle(data.title);
-        setStoredSheetId(targetSheetId);
+        const snap = await loadWorkspaceFromLocalDb();
+        if (cancelled) return;
 
-        const defaultSchoolId = data.school?.id || sanitizeId(`school_${user.uid}`);
-        const profile: UserProfile = {
-          uid: data.school?.ownerUid || user.uid,
-          email: user.email || 'Akses Google Sheets Aktif',
-          displayName: data.school?.nama_bendahara || user.displayName || 'Bendahara Sekolah',
-          role: 'bendahara',
-          nip: data.school?.nip_bendahara || '',
-          schoolId: defaultSchoolId,
-        };
-        setUserProfile(profile);
-        setActiveRoleView('bendahara');
+        let activeSchool = snap.school;
+        let activeItems = snap.items;
 
-        latestItemsRef.current = data.items;
-        latestHonorRef.current = data.honorEntries;
-        latestUlanganRef.current = data.ulanganEntries;
-        latestCustomRefsRef.current = data.customRefs;
-        latestCatalogChunksRef.current = data.catalogChunks;
-        latestKegiatanChunksRef.current = data.kegiatanChunks;
-        latestSchoolRef.current = data.school;
-
-        setItems(data.items);
-        setHonorEntries(data.honorEntries);
-        setUlanganEntries(data.ulanganEntries);
-        setCustomRefs(data.customRefs);
-        setCatalogChunks(data.catalogChunks);
-        setKegiatanChunks(data.kegiatanChunks);
-        setRaporInitialData(data.rapor);
-        setSchool(data.school);
-        dirtyTabsRef.current.clear();
-        setHasUnsavedChanges(false);
-
-        if (!data.school) {
-          setSchoolReadyState('needs_setup');
-        } else {
-          setSchoolReadyState('ready');
+        if (!activeSchool) {
+          activeSchool = createDefaultSchoolProfile(DEFAULT_OWNER_UID, DEFAULT_SCHOOL_ID);
+          activeItems = createStarterBudgetItems(DEFAULT_OWNER_UID, DEFAULT_SCHOOL_ID);
+          await dbSet('school', activeSchool);
+          await dbSet('items', activeItems);
         }
-        setLoadingData(false);
-        return true;
+
+        latestSchoolRef.current = activeSchool;
+        latestItemsRef.current = activeItems;
+        latestHonorRef.current = snap.honorEntries;
+        latestUlanganRef.current = snap.ulanganEntries;
+        latestCustomRefsRef.current = snap.customRefs;
+        latestCatalogChunksRef.current = snap.catalogChunks;
+        latestKegiatanChunksRef.current = snap.kegiatanChunks;
+        latestRaporRef.current = snap.rapor;
+        latestGasConfigRef.current = snap.gasConfig;
+
+        setSchool(activeSchool);
+        setItems(activeItems);
+        setHonorEntries(snap.honorEntries);
+        setUlanganEntries(snap.ulanganEntries);
+        setCustomRefs(snap.customRefs);
+        setCatalogChunks(snap.catalogChunks);
+        setKegiatanChunks(snap.kegiatanChunks);
+        setRaporInitialData(snap.rapor);
+        setGasConfig(snap.gasConfig);
+        setStorageError(null);
+        setSavingState('saved');
       } catch (err) {
-        setLoadingData(false);
-        setSchoolReadyState('disconnected');
-        handleSheetsError(
+        if (cancelled) return;
+        const fallbackSchool = createDefaultSchoolProfile(DEFAULT_OWNER_UID, DEFAULT_SCHOOL_ID);
+        const fallbackItems = createStarterBudgetItems(DEFAULT_OWNER_UID, DEFAULT_SCHOOL_ID);
+        latestSchoolRef.current = fallbackSchool;
+        latestItemsRef.current = fallbackItems;
+        setSchool(fallbackSchool);
+        setItems(fallbackItems);
+        handleStorageError(
           err,
-          'Gagal membaca Google Sheets. Pastikan tautan/ID benar dan Anda memiliki izin edit.'
+          'Penyimpanan lokal browser (IndexedDB) tidak dapat dibuka. Aplikasi berjalan di memori sementara.'
         );
-        return false;
+      } finally {
+        if (!cancelled) setLoadingData(false);
       }
-    },
-    [handleSheetsError]
-  );
+    })();
 
-  // Initialize Google Sheets OAuth session listener (in-memory token only, zero Firestore)
-  useEffect(() => {
-    const unsub = initGoogleAuth(
-      (signedInUser, token) => {
-        setSessionUser(signedInUser);
-        setAccessToken(token);
-        setAuthExpired(false);
-        setNeedsAuth(false);
-        setAuthReady(true);
-      },
-      () => {
-        setSessionUser(null);
-        setAccessToken(null);
-        setNeedsAuth(true);
-        setAuthReady(true);
-        resetAllData();
-      }
-    );
-    return unsub;
-  }, [resetAllData]);
+    return () => {
+      cancelled = true;
+      clearAllTimers();
+    };
+  }, [clearAllTimers, handleStorageError]);
 
-  // Auto-load saved spreadsheet once connected with a fresh token
-  useEffect(() => {
-    if (!authReady || !sessionUser || !accessToken) return;
-    if (spreadsheetId) return;
-    const savedId = getStoredSheetId();
-    if (savedId) {
-      loadSpreadsheet(sessionUser, accessToken, savedId);
-    } else {
-      setSchoolReadyState('disconnected');
-    }
-  }, [authReady, sessionUser, accessToken, spreadsheetId, loadSpreadsheet]);
+  const buildSerializedTabs = useCallback((): Record<SheetTabKey, Array<Array<string | number>>> => {
+    const currentSchool = latestSchoolRef.current;
+    const sId = currentSchool?.id || DEFAULT_SCHOOL_ID;
+    const oUid = currentSchool?.ownerUid || DEFAULT_OWNER_UID;
+    const rapor = latestRaporRef.current;
 
-  const signInWithGoogle = useCallback(async () => {
-    setSheetError(null);
-    const result = await signInWithGoogleSheets();
-    setSessionUser(result.user);
-    setAccessToken(result.accessToken);
-    setAuthExpired(false);
-    setNeedsAuth(false);
-    const savedId = getStoredSheetId();
-    if (savedId) {
-      await loadSpreadsheet(result.user, result.accessToken, savedId);
-    }
-    return result;
-  }, [loadSpreadsheet]);
+    return {
+      SCHOOL: currentSchool ? [serializeSchoolRow(currentSchool)] : [],
+      BUDGET_ITEMS: latestItemsRef.current.map(serializeBudgetItemRow),
+      HONOR: latestHonorRef.current.map(serializeHonorRow),
+      ULANGAN: latestUlanganRef.current.map(serializeUlanganRow),
+      CUSTOM_REFS: latestCustomRefsRef.current.map((r) => serializeCustomRefRow(r, sId, oUid)),
+      CATALOG_ITEMS: serializeCatalogChunks(latestCatalogChunksRef.current),
+      KEGIATAN_ITEMS: serializeKegiatanChunks(latestKegiatanChunksRef.current),
+      RAPOR_META: serializeRaporMetaRows(rapor.meta),
+      RAPOR_ROWS: serializeRaporRows({
+        keseluruhan: rapor.keseluruhan,
+        prioritas: rapor.prioritas,
+        rkjpRows: rapor.rkjpRows,
+        rktRows: rapor.rktRows,
+      }),
+    };
+  }, []);
 
-  const signOutAccount = useCallback(async () => {
-    clearAllTimers();
-    await signOutGoogleSheets();
-    setSessionUser(null);
-    setAccessToken(null);
-    setNeedsAuth(true);
-    setAuthExpired(false);
-    resetAllData();
-  }, [clearAllTimers, resetAllData]);
-
-  const createNewSpreadsheet = useCallback(
-    async (customTitle?: string): Promise<{ ok: boolean; message: string; spreadsheetId?: string }> => {
-      if (!sessionUser || !accessToken) {
-        return { ok: false, message: 'Silakan hubungkan akun Google Sheets terlebih dahulu.' };
-      }
-      setLoadingData(true);
-      setSheetError(null);
+  const connectGasSheet = useCallback(
+    async (rawUrl: string): Promise<{ ok: boolean; message: string }> => {
       try {
-        const title = (customTitle || 'Database SI-RKAS 2027').trim() || 'Database SI-RKAS 2027';
-        const created = await createRkasSpreadsheet(accessToken, title);
-        await loadSpreadsheet(sessionUser, accessToken, created.spreadsheetId);
+        const res = await pingGasEndpoint(rawUrl);
+        const cfg: GasSyncConfig = {
+          webAppUrl: res.normalizedUrl,
+          sheetTitle: res.title,
+          sheetUrl: res.url,
+          lastSyncedAt: latestGasConfigRef.current?.lastSyncedAt || null,
+        };
+        latestGasConfigRef.current = cfg;
+        setGasConfig(cfg);
+        await dbSet('gasConfig', cfg);
         return {
           ok: true,
-          message: `Spreadsheet "${created.title}" berhasil dibuat dan terhubung.`,
-          spreadsheetId: created.spreadsheetId,
+          message: `Berhasil terhubung ke Google Sheets "${res.title}" tanpa login.`,
         };
       } catch (err) {
-        setLoadingData(false);
-        const msg = handleSheetsError(err, 'Gagal membuat Google Sheets baru.');
-        return { ok: false, message: msg };
-      }
-    },
-    [sessionUser, accessToken, loadSpreadsheet, handleSheetsError]
-  );
-
-  const connectExistingSpreadsheet = useCallback(
-    async (rawUrlOrId: string): Promise<{ ok: boolean; message: string }> => {
-      if (!sessionUser || !accessToken) {
-        return { ok: false, message: 'Silakan hubungkan akun Google Sheets terlebih dahulu.' };
-      }
-      const extracted = extractSpreadsheetId(rawUrlOrId);
-      if (!extracted) {
-        const msg = 'URL atau ID Google Sheets tidak valid. Tempel tautan lengkap spreadsheet Anda.';
-        setSheetError(msg);
-        return { ok: false, message: msg };
-      }
-      const ok = await loadSpreadsheet(sessionUser, accessToken, extracted);
-      if (!ok) {
         return {
           ok: false,
-          message: 'Tidak dapat membuka spreadsheet tersebut. Pastikan akses edit tersedia pada akun Google ini.',
+          message:
+            err instanceof Error ? err.message : 'Gagal menghubungi URL Google Apps Script.',
         };
       }
-      return { ok: true, message: 'Berhasil terhubung ke Google Sheets.' };
     },
-    [sessionUser, accessToken, loadSpreadsheet]
+    []
   );
 
-  const disconnectSpreadsheet = useCallback(() => {
-    setStoredSheetId(null);
-    clearAllTimers();
-    dirtyTabsRef.current.clear();
-    latestSchoolRef.current = null;
-    latestItemsRef.current = [];
-    latestHonorRef.current = [];
-    latestUlanganRef.current = [];
-    latestCustomRefsRef.current = [];
-    latestCatalogChunksRef.current = [];
-    latestKegiatanChunksRef.current = [];
-    setHasUnsavedChanges(false);
-    setSchool(null);
-    setItems([]);
-    setHonorEntries([]);
-    setUlanganEntries([]);
-    setCustomRefs([]);
-    setCatalogChunks([]);
-    setKegiatanChunks([]);
-    setRaporInitialData(EMPTY_RAPOR);
-    setSpreadsheetId(null);
-    setSpreadsheetTitle('');
-    setSheetError(null);
-    setSchoolReadyState('disconnected');
-  }, [clearAllTimers]);
+  const disconnectGasSheet = useCallback(async () => {
+    latestGasConfigRef.current = null;
+    setGasConfig(null);
+    try {
+      await dbDelete('gasConfig');
+    } catch {
+      // Ignore delete errors
+    }
+  }, []);
 
-  const reloadFromSpreadsheet = useCallback(async (): Promise<boolean> => {
-    if (!sessionUser || !accessToken || !spreadsheetId) return false;
-    return loadSpreadsheet(sessionUser, accessToken, spreadsheetId);
-  }, [sessionUser, accessToken, spreadsheetId, loadSpreadsheet]);
+  const pushAllToGasSheet = useCallback(
+    async (
+      onProgress?: (tabName: string, current: number, total: number) => void
+    ): Promise<{ ok: boolean; message: string }> => {
+      const cfg = latestGasConfigRef.current;
+      if (!cfg?.webAppUrl) {
+        return { ok: false, message: 'URL Google Apps Script belum dihubungkan.' };
+      }
+      setSavingState('saving');
+      try {
+        await pushAllTabsToGas(cfg.webAppUrl, buildSerializedTabs(), onProgress);
+        const updatedCfg: GasSyncConfig = {
+          ...cfg,
+          lastSyncedAt: new Date().toISOString(),
+        };
+        latestGasConfigRef.current = updatedCfg;
+        setGasConfig(updatedCfg);
+        await dbSet('gasConfig', updatedCfg);
+        setSavingState('saved');
+        setLastSavedAt(new Date());
+        return {
+          ok: true,
+          message: `Seluruh 9 tab berhasil dikirim ke Google Sheets "${cfg.sheetTitle}".`,
+        };
+      } catch (err) {
+        setSavingState('error');
+        return {
+          ok: false,
+          message:
+            err instanceof Error ? err.message : 'Gagal mengirim data ke Google Sheets.',
+        };
+      }
+    },
+    [buildSerializedTabs]
+  );
+
+  const pullAllFromGasSheet = useCallback(async (): Promise<{
+    ok: boolean;
+    message: string;
+  }> => {
+    const cfg = latestGasConfigRef.current;
+    if (!cfg?.webAppUrl) {
+      return { ok: false, message: 'URL Google Apps Script belum dihubungkan.' };
+    }
+    setLoadingData(true);
+    try {
+      const data = await pullAllFromGas(cfg.webAppUrl);
+      const nextSchool =
+        data.school || createDefaultSchoolProfile(DEFAULT_OWNER_UID, DEFAULT_SCHOOL_ID);
+
+      latestSchoolRef.current = nextSchool;
+      latestItemsRef.current = data.items;
+      latestHonorRef.current = data.honorEntries;
+      latestUlanganRef.current = data.ulanganEntries;
+      latestCustomRefsRef.current = data.customRefs;
+      latestCatalogChunksRef.current = data.catalogChunks;
+      latestKegiatanChunksRef.current = data.kegiatanChunks;
+      latestRaporRef.current = data.rapor;
+
+      setSchool(nextSchool);
+      setItems(data.items);
+      setHonorEntries(data.honorEntries);
+      setUlanganEntries(data.ulanganEntries);
+      setCustomRefs(data.customRefs);
+      setCatalogChunks(data.catalogChunks);
+      setKegiatanChunks(data.kegiatanChunks);
+      setRaporInitialData(data.rapor);
+
+      await Promise.all([
+        dbSet('school', nextSchool),
+        dbSet('items', data.items),
+        dbSet('honorEntries', data.honorEntries),
+        dbSet('ulanganEntries', data.ulanganEntries),
+        dbSet('customRefs', data.customRefs),
+        dbSet('catalogChunks', data.catalogChunks),
+        dbSet('kegiatanChunks', data.kegiatanChunks),
+        dbSet('rapor', data.rapor),
+      ]);
+
+      const updatedCfg: GasSyncConfig = {
+        ...cfg,
+        sheetTitle: data.title || cfg.sheetTitle,
+        sheetUrl: data.sheetUrl || cfg.sheetUrl,
+        lastSyncedAt: new Date().toISOString(),
+      };
+      latestGasConfigRef.current = updatedCfg;
+      setGasConfig(updatedCfg);
+      await dbSet('gasConfig', updatedCfg);
+
+      dirtyKeysRef.current.clear();
+      setHasUnsavedChanges(false);
+      setSavingState('saved');
+      setLastSavedAt(new Date());
+      setStorageError(null);
+
+      return {
+        ok: true,
+        message: `Berhasil menarik ${data.items.length} rincian anggaran dari Google Sheets "${updatedCfg.sheetTitle}".`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message:
+          err instanceof Error ? err.message : 'Gagal menarik data dari Google Sheets.',
+      };
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  const persistRaporData = useCallback(
+    async (next: RaporSpreadsheetData) => {
+      latestRaporRef.current = next;
+      setRaporInitialData(next);
+      await flushKey('rapor');
+    },
+    [flushKey]
+  );
 
   const mergedKegiatanList = useMemo<RefKegiatan[]>(() => {
     const isReplaceAll = kegiatanChunks.some(
@@ -552,49 +526,6 @@ export function useRkasStore() {
     return Array.from(map.values());
   }, [catalogChunks]);
 
-  const initializeSchool = useCallback(
-    async (withStarterItems: boolean) => {
-      if (!sessionUser || !accessToken || !spreadsheetId) return;
-      const uid = sessionUser.uid;
-      const schoolId = sanitizeId(`school_${uid}`);
-      const defaultSchool = createDefaultSchoolProfile(uid, schoolId);
-      const starterItems = withStarterItems ? createStarterBudgetItems(uid, schoolId) : [];
-
-      latestSchoolRef.current = defaultSchool;
-      latestItemsRef.current = starterItems;
-      setSchool(defaultSchool);
-      setItems(starterItems);
-      setUserProfile({
-        uid,
-        email: sessionUser.email || 'user@sekolah.sch.id',
-        displayName: sessionUser.displayName || 'Bendahara Sekolah',
-        role: 'bendahara',
-        nip: defaultSchool.nip_bendahara,
-        schoolId,
-      });
-
-      setSavingState('saving');
-      try {
-        await writeTabRows(accessToken, spreadsheetId, 'SCHOOL', [
-          serializeSchoolRow(defaultSchool),
-        ]);
-        await writeTabRows(
-          accessToken,
-          spreadsheetId,
-          'BUDGET_ITEMS',
-          starterItems.map(serializeBudgetItemRow)
-        );
-        setSchoolReadyState('ready');
-        setLastSavedAt(new Date());
-        setSavingState('saved');
-      } catch (err) {
-        setSavingState('error');
-        handleSheetsError(err, 'Gagal menginisialisasi data sekolah di Google Sheets.');
-      }
-    },
-    [sessionUser, accessToken, spreadsheetId, handleSheetsError]
-  );
-
   const updateSchoolProfile = useCallback(
     async (updates: Partial<SchoolProfile>) => {
       const current = latestSchoolRef.current;
@@ -605,64 +536,55 @@ export function useRkasStore() {
       };
       latestSchoolRef.current = next;
       setSchool(next);
-      await flushTab('SCHOOL');
+      await flushKey('school');
     },
-    [flushTab]
+    [flushKey]
   );
 
-  const saveAllToSpreadsheet = useCallback(async (): Promise<{
+  const saveAllNow = useCallback(async (): Promise<{
     ok: boolean;
-    savedItems: number;
-    savedHonor: number;
-    savedUlangan: number;
     message: string;
   }> => {
-    if (!sessionUser || !accessToken || !spreadsheetId || !latestSchoolRef.current) {
-      return {
-        ok: false,
-        savedItems: 0,
-        savedHonor: 0,
-        savedUlangan: 0,
-        message: 'Spreadsheet Google Sheets belum terhubung.',
-      };
-    }
-
     clearAllTimers();
     setSavingState('saving');
     try {
-      await flushTab('SCHOOL');
-      await flushTab('BUDGET_ITEMS');
-      await flushTab('HONOR');
-      await flushTab('ULANGAN');
+      await Promise.all([
+        flushKey('school'),
+        flushKey('items'),
+        flushKey('honorEntries'),
+        flushKey('ulanganEntries'),
+        flushKey('customRefs'),
+        flushKey('catalogChunks'),
+        flushKey('kegiatanChunks'),
+        flushKey('rapor'),
+      ]);
 
-      const itemsCount = latestItemsRef.current.length;
-      const honorCount = latestHonorRef.current.length;
-      const ulanganCount = latestUlanganRef.current.length;
-
-      dirtyTabsRef.current.clear();
-      setHasUnsavedChanges(false);
-      setLastSavedAt(new Date());
-      setSavingState('saved');
+      if (latestGasConfigRef.current?.webAppUrl) {
+        const pushRes = await pushAllToGasSheet();
+        if (!pushRes.ok) {
+          return {
+            ok: false,
+            message: `Tersimpan di browser, namun gagal sinkron ke Google Sheets: ${pushRes.message}`,
+          };
+        }
+        return {
+          ok: true,
+          message: `Tersimpan lokal & tersinkron ke Google Sheets (${latestItemsRef.current.length} rincian).`,
+        };
+      }
 
       return {
         ok: true,
-        savedItems: itemsCount,
-        savedHonor: honorCount,
-        savedUlangan: ulanganCount,
-        message: `Data berhasil disimpan ke Google Sheets (${itemsCount} rincian anggaran, ${honorCount} honor, ${ulanganCount} ulangan harian).`,
+        message: `Data tersimpan otomatis di penyimpanan lokal browser (${latestItemsRef.current.length} rincian anggaran).`,
       };
     } catch (err) {
       setSavingState('error');
-      const msg = err instanceof Error ? err.message : 'Gagal menyimpan ke Google Sheets.';
       return {
         ok: false,
-        savedItems: 0,
-        savedHonor: 0,
-        savedUlangan: 0,
-        message: `Gagal menyimpan ke Google Sheets: ${msg}`,
+        message: err instanceof Error ? err.message : 'Gagal menyimpan data.',
       };
     }
-  }, [sessionUser, accessToken, spreadsheetId, clearAllTimers, flushTab]);
+  }, [clearAllTimers, flushKey, pushAllToGasSheet]);
 
   const setBudgetItemsDirectly = useCallback(
     async (nextList: BudgetItem[]) => {
@@ -671,9 +593,9 @@ export function useRkasStore() {
       );
       latestItemsRef.current = sorted;
       setItems(sorted);
-      await flushTab('BUDGET_ITEMS');
+      await flushKey('items');
     },
-    [flushTab]
+    [flushKey]
   );
 
   const addBudgetItem = useCallback(
@@ -685,7 +607,7 @@ export function useRkasStore() {
       overrideHarga?: number
     ) => {
       const currentSchool = latestSchoolRef.current;
-      if (!sessionUser || !currentSchool) return;
+      if (!currentSchool) return;
       const itemId = sanitizeId(`item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
       const harga =
         overrideHarga !== undefined && overrideHarga >= 0 ? overrideHarga : barang.harga_satuan;
@@ -693,7 +615,7 @@ export function useRkasStore() {
       const newItem: BudgetItem = recalcBudgetItem({
         id: itemId,
         schoolId: currentSchool.id,
-        ownerUid: sessionUser.uid,
+        ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
         kegiatan_id: kegiatan.id.slice(0, 64),
         kode_program_snp: kegiatan.kode_program_snp.slice(0, 16),
         nama_snp: kegiatan.nama_snp.slice(0, 200),
@@ -722,7 +644,7 @@ export function useRkasStore() {
 
       await setBudgetItemsDirectly([...latestItemsRef.current, newItem]);
     },
-    [sessionUser, setBudgetItemsDirectly]
+    [setBudgetItemsDirectly]
   );
 
   const updateBudgetItem = useCallback(
@@ -737,12 +659,12 @@ export function useRkasStore() {
       setItems(nextList);
 
       if (immediate) {
-        flushTab('BUDGET_ITEMS').catch((err) => console.error(err));
+        flushKey('items').catch((err) => console.error(err));
       } else {
-        scheduleTabFlush('BUDGET_ITEMS', 1000);
+        scheduleKeyFlush('items', 500);
       }
     },
-    [flushTab, scheduleTabFlush]
+    [flushKey, scheduleKeyFlush]
   );
 
   const deleteBudgetItem = useCallback(
@@ -756,7 +678,7 @@ export function useRkasStore() {
   const resetWorksheet = useCallback(
     async (mode: 'RESET_VOLUMES' | 'CLEAR_ALL' | 'RESTORE_TEMPLATE') => {
       const currentSchool = latestSchoolRef.current;
-      if (!sessionUser || !currentSchool) return;
+      if (!currentSchool) return;
 
       if (mode === 'RESET_VOLUMES') {
         const nextList = latestItemsRef.current.map((it) =>
@@ -769,11 +691,14 @@ export function useRkasStore() {
       } else if (mode === 'CLEAR_ALL') {
         await setBudgetItemsDirectly([]);
       } else {
-        const starterItems = createStarterBudgetItems(sessionUser.uid, currentSchool.id);
+        const starterItems = createStarterBudgetItems(
+          currentSchool.ownerUid || DEFAULT_OWNER_UID,
+          currentSchool.id
+        );
         await setBudgetItemsDirectly(starterItems);
       }
     },
-    [sessionUser, setBudgetItemsDirectly]
+    [setBudgetItemsDirectly]
   );
 
   const updateItemRevision = useCallback(
@@ -806,7 +731,7 @@ export function useRkasStore() {
       }>
     ): Promise<number> => {
       const currentSchool = latestSchoolRef.current;
-      if (!sessionUser || !currentSchool || requests.length === 0) return 0;
+      if (!currentSchool || requests.length === 0) return 0;
       if (currentSchool.status_pengesahan === 'disetujui') return 0;
 
       const stamp = Date.now();
@@ -872,7 +797,7 @@ export function useRkasStore() {
           recalcBudgetItem({
             id: newId,
             schoolId: currentSchool.id,
-            ownerUid: sessionUser.uid,
+            ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
             kegiatan_id: (targetKegiatan.id || 'KEG_CUSTOM').slice(0, 64),
             kode_program_snp: targetKegiatan.kode_program_snp.slice(0, 16),
             nama_snp: targetKegiatan.nama_snp.slice(0, 200),
@@ -911,7 +836,7 @@ export function useRkasStore() {
       await setBudgetItemsDirectly([...latestItemsRef.current, ...createdItems]);
       return createdItems.length;
     },
-    [sessionUser, setBudgetItemsDirectly]
+    [setBudgetItemsDirectly]
   );
 
   const editItemAndKegiatan = useCallback(
@@ -1010,8 +935,6 @@ export function useRkasStore() {
 
   const addCustomRef = useCallback(
     async (ref: Omit<RefRekeningBarang, 'id' | 'isCustom'>) => {
-      const currentSchool = latestSchoolRef.current;
-      if (!sessionUser || !currentSchool) return;
       const refId = sanitizeId(`ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
       const next: RefRekeningBarang = {
         ...ref,
@@ -1027,9 +950,9 @@ export function useRkasStore() {
       const nextList = [...latestCustomRefsRef.current, next];
       latestCustomRefsRef.current = nextList;
       setCustomRefs(nextList);
-      await flushTab('CUSTOM_REFS');
+      await flushKey('customRefs');
     },
-    [sessionUser, flushTab]
+    [flushKey]
   );
 
   const deleteCustomRef = useCallback(
@@ -1037,9 +960,9 @@ export function useRkasStore() {
       const nextList = latestCustomRefsRef.current.filter((r) => r.id !== refId);
       latestCustomRefsRef.current = nextList;
       setCustomRefs(nextList);
-      await flushTab('CUSTOM_REFS');
+      await flushKey('customRefs');
     },
-    [flushTab]
+    [flushKey]
   );
 
   const addHonorEntry = useCallback(
@@ -1048,13 +971,13 @@ export function useRkasStore() {
       initial?: Partial<Pick<HonorEntry, 'nama' | 'nuptk' | 'jabatan' | 'honor_per_bulan'>>
     ) => {
       const currentSchool = latestSchoolRef.current;
-      if (!sessionUser || !currentSchool) return;
+      if (!currentSchool) return;
       const entryId = sanitizeId(`hnr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
       const honorBulan = Math.max(0, Math.round(Number(initial?.honor_per_bulan) || 0));
       const newEntry: HonorEntry = {
         id: entryId,
         schoolId: currentSchool.id,
-        ownerUid: sessionUser.uid,
+        ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
         kelompok,
         nama: (initial?.nama || '').slice(0, 160),
         nuptk: (initial?.nuptk || '').slice(0, 40),
@@ -1065,9 +988,9 @@ export function useRkasStore() {
       const nextList = [...latestHonorRef.current, newEntry];
       latestHonorRef.current = nextList;
       setHonorEntries(nextList);
-      await flushTab('HONOR');
+      await flushKey('honorEntries');
     },
-    [sessionUser, flushTab]
+    [flushKey]
   );
 
   const updateHonorEntry = useCallback(
@@ -1095,12 +1018,12 @@ export function useRkasStore() {
       latestHonorRef.current = nextList;
       setHonorEntries(nextList);
       if (immediate) {
-        flushTab('HONOR').catch((err) => console.error(err));
+        flushKey('honorEntries').catch((err) => console.error(err));
       } else {
-        scheduleTabFlush('HONOR', 1000);
+        scheduleKeyFlush('honorEntries', 500);
       }
     },
-    [flushTab, scheduleTabFlush]
+    [flushKey, scheduleKeyFlush]
   );
 
   const deleteHonorEntry = useCallback(
@@ -1108,9 +1031,9 @@ export function useRkasStore() {
       const nextList = latestHonorRef.current.filter((e) => e.id !== entryId);
       latestHonorRef.current = nextList;
       setHonorEntries(nextList);
-      await flushTab('HONOR');
+      await flushKey('honorEntries');
     },
-    [flushTab]
+    [flushKey]
   );
 
   const syncHonorToWorksheet = useCallback(
@@ -1119,10 +1042,10 @@ export function useRkasStore() {
       sumberDana?: string;
     }): Promise<{ syncedCount: number; skippedCount: number; totalAnnual: number }> => {
       const currentSchool = latestSchoolRef.current;
-      if (!sessionUser || !currentSchool) {
+      if (!currentSchool) {
         return { syncedCount: 0, skippedCount: 0, totalAnnual: 0 };
       }
-      await flushTab('HONOR');
+      await flushKey('honorEntries');
 
       const validEntries: HonorEntry[] = [];
       let skippedCount = 0;
@@ -1164,7 +1087,7 @@ export function useRkasStore() {
         activeKegiatanPool[0] ||
         REF_KEGIATAN_LIST[0];
 
-      const sumberDana = (options.sumberDana || currentSchool.sumber_dana || 'BOSP REGULER').slice(0, 80);
+      const sumberDana = (options.sumberDana || currentSchool.sumber_dana || 'BOSP Reguler').slice(0, 80);
       let totalAnnual = 0;
       const createdItems: BudgetItem[] = [];
 
@@ -1226,7 +1149,7 @@ export function useRkasStore() {
         const budgetItem = recalcBudgetItem({
           id: itemId,
           schoolId: currentSchool.id,
-          ownerUid: sessionUser.uid,
+          ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
           kegiatan_id: keg.id.slice(0, 64),
           kode_program_snp: keg.kode_program_snp.slice(0, 16),
           nama_snp: keg.nama_snp.slice(0, 200),
@@ -1263,7 +1186,7 @@ export function useRkasStore() {
         totalAnnual,
       };
     },
-    [sessionUser, flushTab, kegiatanChunks.length, mergedKegiatanList, setBudgetItemsDirectly]
+    [flushKey, kegiatanChunks.length, mergedKegiatanList, setBudgetItemsDirectly]
   );
 
   const addUlanganEntry = useCallback(
@@ -1276,7 +1199,7 @@ export function useRkasStore() {
       >
     ) => {
       const currentSchool = latestSchoolRef.current;
-      if (!sessionUser || !currentSchool) return;
+      if (!currentSchool) return;
       const entryId = sanitizeId(`uh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
       const jumlahSiswa = Math.max(0, Math.round(Number(initial?.jumlah_siswa) || 0));
       const lembar =
@@ -1299,7 +1222,7 @@ export function useRkasStore() {
       const entry: UlanganEntry = {
         id: entryId,
         schoolId: currentSchool.id,
-        ownerUid: sessionUser.uid,
+        ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
         kelas: (initial?.kelas || '').slice(0, 120),
         jumlah_siswa: jumlahSiswa,
         lembar,
@@ -1312,14 +1235,14 @@ export function useRkasStore() {
       const nextList = [...latestUlanganRef.current, entry];
       latestUlanganRef.current = nextList;
       setUlanganEntries(nextList);
-      await flushTab('ULANGAN');
+      await flushKey('ulanganEntries');
     },
-    [sessionUser, flushTab]
+    [flushKey]
   );
 
   const addUlanganTemplateKelas1To6 = useCallback(async () => {
     const currentSchool = latestSchoolRef.current;
-    if (!sessionUser || !currentSchool) return;
+    if (!currentSchool) return;
     const roman = ['I', 'II', 'III', 'IV', 'V', 'VI'];
     const baseStamp = Date.now();
     const created: UlanganEntry[] = roman.map((label, idx) => {
@@ -1335,7 +1258,7 @@ export function useRkasStore() {
       return {
         id: entryId,
         schoolId: currentSchool.id,
-        ownerUid: sessionUser.uid,
+        ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
         kelas: `Kelas ${label}`,
         jumlah_siswa: jumlahSiswa,
         lembar,
@@ -1349,8 +1272,8 @@ export function useRkasStore() {
     const nextList = [...latestUlanganRef.current, ...created];
     latestUlanganRef.current = nextList;
     setUlanganEntries(nextList);
-    await flushTab('ULANGAN');
-  }, [sessionUser, flushTab]);
+    await flushKey('ulanganEntries');
+  }, [flushKey]);
 
   const updateUlanganEntry = useCallback(
     (
@@ -1403,12 +1326,12 @@ export function useRkasStore() {
       latestUlanganRef.current = nextList;
       setUlanganEntries(nextList);
       if (immediate) {
-        flushTab('ULANGAN').catch((err) => console.error(err));
+        flushKey('ulanganEntries').catch((err) => console.error(err));
       } else {
-        scheduleTabFlush('ULANGAN', 1000);
+        scheduleKeyFlush('ulanganEntries', 500);
       }
     },
-    [flushTab, scheduleTabFlush]
+    [flushKey, scheduleKeyFlush]
   );
 
   const deleteUlanganEntry = useCallback(
@@ -1416,9 +1339,9 @@ export function useRkasStore() {
       const nextList = latestUlanganRef.current.filter((e) => e.id !== entryId);
       latestUlanganRef.current = nextList;
       setUlanganEntries(nextList);
-      await flushTab('ULANGAN');
+      await flushKey('ulanganEntries');
     },
-    [flushTab]
+    [flushKey]
   );
 
   const syncUlanganToWorksheet = useCallback(
@@ -1427,10 +1350,10 @@ export function useRkasStore() {
       sumberDana?: string;
     }): Promise<{ syncedCount: number; skippedCount: number; totalAnnual: number }> => {
       const currentSchool = latestSchoolRef.current;
-      if (!sessionUser || !currentSchool) {
+      if (!currentSchool) {
         return { syncedCount: 0, skippedCount: 0, totalAnnual: 0 };
       }
-      await flushTab('ULANGAN');
+      await flushKey('ulanganEntries');
 
       const validEntries: UlanganEntry[] = [];
       let skippedCount = 0;
@@ -1472,7 +1395,7 @@ export function useRkasStore() {
 
       const kodeRekening = '5.1.02.01.01.0026';
       const namaRekening = 'Belanja Alat/Bahan untuk Kegiatan Kantor-Bahan Cetak';
-      const sumberDana = (options.sumberDana || currentSchool.sumber_dana || 'BOSP REGULER').slice(0, 80);
+      const sumberDana = (options.sumberDana || currentSchool.sumber_dana || 'BOSP Reguler').slice(0, 80);
       let totalAnnual = 0;
       const createdItems: BudgetItem[] = [];
 
@@ -1497,7 +1420,7 @@ export function useRkasStore() {
         const budgetItem = recalcBudgetItem({
           id: itemId,
           schoolId: currentSchool.id,
-          ownerUid: sessionUser.uid,
+          ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
           kegiatan_id: keg.id.slice(0, 64),
           kode_program_snp: keg.kode_program_snp.slice(0, 16),
           nama_snp: keg.nama_snp.slice(0, 200),
@@ -1534,7 +1457,7 @@ export function useRkasStore() {
         totalAnnual,
       };
     },
-    [sessionUser, flushTab, kegiatanChunks.length, mergedKegiatanList, setBudgetItemsDirectly]
+    [flushKey, kegiatanChunks.length, mergedKegiatanList, setBudgetItemsDirectly]
   );
 
   const importCatalogFromExcel = useCallback(
@@ -1546,7 +1469,7 @@ export function useRkasStore() {
         replaceExisting: boolean;
       }
     ) => {
-      if (!sessionUser || !latestSchoolRef.current || parsedItems.length === 0) return;
+      if (!latestSchoolRef.current || parsedItems.length === 0) return;
       const baseChunks = options.replaceExisting
         ? latestCatalogChunksRef.current.filter(
             (c) =>
@@ -1588,14 +1511,14 @@ export function useRkasStore() {
       latestCatalogChunksRef.current = nextChunks;
       setCatalogChunks(nextChunks);
       try {
-        await flushTab('CATALOG_ITEMS');
+        await flushKey('catalogChunks');
       } catch (err) {
         latestCatalogChunksRef.current = prevChunks;
         setCatalogChunks(prevChunks);
         throw err;
       }
     },
-    [sessionUser, flushTab]
+    [flushKey]
   );
 
   const deleteUploadedBatch = useCallback(
@@ -1604,9 +1527,9 @@ export function useRkasStore() {
       const nextChunks = latestCatalogChunksRef.current.filter((c) => !idSet.has(c.id));
       latestCatalogChunksRef.current = nextChunks;
       setCatalogChunks(nextChunks);
-      await flushTab('CATALOG_ITEMS');
+      await flushKey('catalogChunks');
     },
-    [flushTab]
+    [flushKey]
   );
 
   const deleteCatalogItem = useCallback(
@@ -1642,7 +1565,7 @@ export function useRkasStore() {
           .filter((x): x is CatalogChunkRecord => x !== null);
         latestCatalogChunksRef.current = nextChunks;
         setCatalogChunks(nextChunks);
-        await flushTab('CATALOG_ITEMS');
+        await flushKey('catalogChunks');
         return;
       }
       const existingPrefs = currentSchool.catalog_prefs || {};
@@ -1658,7 +1581,7 @@ export function useRkasStore() {
         },
       });
     },
-    [deleteCustomRef, flushTab, updateSchoolProfile]
+    [deleteCustomRef, flushKey, updateSchoolProfile]
   );
 
   const clearCatalogByCategory = useCallback(
@@ -1679,7 +1602,7 @@ export function useRkasStore() {
       if (target === 'UPLOADED_ONLY' || target === 'ALL') {
         latestCatalogChunksRef.current = [];
         setCatalogChunks([]);
-        await flushTab('CATALOG_ITEMS');
+        await flushKey('catalogChunks');
       } else {
         const nextChunks = latestCatalogChunksRef.current
           .map((ch) => {
@@ -1701,7 +1624,7 @@ export function useRkasStore() {
           .filter((x): x is CatalogChunkRecord => x !== null);
         latestCatalogChunksRef.current = nextChunks;
         setCatalogChunks(nextChunks);
-        await flushTab('CATALOG_ITEMS');
+        await flushKey('catalogChunks');
       }
 
       if (target !== 'UPLOADED_ONLY') {
@@ -1711,7 +1634,7 @@ export function useRkasStore() {
             : latestCustomRefsRef.current.filter((r) => r.kategori !== target);
         latestCustomRefsRef.current = remainingCustom;
         setCustomRefs(remainingCustom);
-        await flushTab('CUSTOM_REFS');
+        await flushKey('customRefs');
 
         const prev = currentSchool.catalog_prefs || {};
         const prevHidden = Array.isArray(prev.hidden_default_ids) ? prev.hidden_default_ids : [];
@@ -1732,7 +1655,7 @@ export function useRkasStore() {
         });
       }
     },
-    [flushTab, updateSchoolProfile]
+    [flushKey, updateSchoolProfile]
   );
 
   const importKegiatanFromExcel = useCallback(
@@ -1744,7 +1667,7 @@ export function useRkasStore() {
         replacePreviousUploads: boolean;
       }
     ) => {
-      if (!sessionUser || !latestSchoolRef.current || parsedItems.length === 0) return;
+      if (!latestSchoolRef.current || parsedItems.length === 0) return;
       const baseChunks =
         options.replacePreviousUploads || options.mode === 'REPLACE_ALL'
           ? latestKegiatanChunksRef.current.filter((c) => c.id === MANUAL_KEGIATAN_CHUNK_ID)
@@ -1783,14 +1706,14 @@ export function useRkasStore() {
       latestKegiatanChunksRef.current = nextChunks;
       setKegiatanChunks(nextChunks);
       try {
-        await flushTab('KEGIATAN_ITEMS');
+        await flushKey('kegiatanChunks');
       } catch (err) {
         latestKegiatanChunksRef.current = prevChunks;
         setKegiatanChunks(prevChunks);
         throw err;
       }
     },
-    [sessionUser, flushTab]
+    [flushKey]
   );
 
   const addOrUpdateManualKegiatan = useCallback(
@@ -1798,7 +1721,7 @@ export function useRkasStore() {
       input: Omit<RefKegiatan, 'id' | 'isCustom' | 'sourceType'>,
       editingItemId?: string
     ) => {
-      if (!sessionUser || !latestSchoolRef.current) return;
+      if (!latestSchoolRef.current) return;
       const cleanKode = normalizeKodeKegiatan(input.kode_kegiatan).slice(0, 20);
       const cleanUraian = input.uraian_kegiatan.trim().slice(0, 350);
       if (!cleanKode || !cleanUraian) return;
@@ -1855,9 +1778,9 @@ export function useRkasStore() {
       const nextChunks = [...otherChunks, manualChunk];
       latestKegiatanChunksRef.current = nextChunks;
       setKegiatanChunks(nextChunks);
-      await flushTab('KEGIATAN_ITEMS');
+      await flushKey('kegiatanChunks');
     },
-    [sessionUser, flushTab]
+    [flushKey]
   );
 
   const deleteManualKegiatan = useCallback(
@@ -1872,9 +1795,9 @@ export function useRkasStore() {
         .filter((x): x is KegiatanChunkRecord => x !== null);
       latestKegiatanChunksRef.current = nextChunks;
       setKegiatanChunks(nextChunks);
-      await flushTab('KEGIATAN_ITEMS');
+      await flushKey('kegiatanChunks');
     },
-    [flushTab]
+    [flushKey]
   );
 
   const deleteKegiatanBatch = useCallback(
@@ -1883,9 +1806,9 @@ export function useRkasStore() {
       const nextChunks = latestKegiatanChunksRef.current.filter((c) => !idSet.has(c.id));
       latestKegiatanChunksRef.current = nextChunks;
       setKegiatanChunks(nextChunks);
-      await flushTab('KEGIATAN_ITEMS');
+      await flushKey('kegiatanChunks');
     },
-    [flushTab]
+    [flushKey]
   );
 
   const clearUploadedKegiatan = useCallback(async () => {
@@ -1894,8 +1817,8 @@ export function useRkasStore() {
     );
     latestKegiatanChunksRef.current = nextChunks;
     setKegiatanChunks(nextChunks);
-    await flushTab('KEGIATAN_ITEMS');
-  }, [flushTab]);
+    await flushKey('kegiatanChunks');
+  }, [flushKey]);
 
   const exportJsonBackup = useCallback(() => {
     const currentSchool = latestSchoolRef.current;
@@ -1924,8 +1847,8 @@ export function useRkasStore() {
   const restoreJsonBackup = useCallback(
     async (file: File): Promise<{ ok: boolean; message: string }> => {
       const currentSchool = latestSchoolRef.current;
-      if (!sessionUser || !currentSchool) {
-        return { ok: false, message: 'Sesi sekolah belum aktif.' };
+      if (!currentSchool) {
+        return { ok: false, message: 'Data sekolah belum siap.' };
       }
       try {
         const text = await file.text();
@@ -1937,74 +1860,63 @@ export function useRkasStore() {
           ...currentSchool,
           ...parsed.school,
           id: currentSchool.id,
-          ownerUid: sessionUser.uid,
+          ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
         };
         const nextItems = parsed.items.map((raw) =>
           recalcBudgetItem({
             ...raw,
             id: sanitizeId(raw.id || `item_${Math.random().toString(36).slice(2, 9)}`),
             schoolId: currentSchool.id,
-            ownerUid: sessionUser.uid,
+            ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
           })
         );
         latestSchoolRef.current = nextSchool;
         latestItemsRef.current = nextItems;
         setSchool(nextSchool);
         setItems(nextItems);
-        await flushTab('SCHOOL');
-        await flushTab('BUDGET_ITEMS');
+        await flushKey('school');
+        await flushKey('items');
 
         if (Array.isArray(parsed.honorEntries)) {
           const nextHonor = parsed.honorEntries.map((h) => ({
             ...h,
             schoolId: currentSchool.id,
-            ownerUid: sessionUser.uid,
+            ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
           }));
           latestHonorRef.current = nextHonor;
           setHonorEntries(nextHonor);
-          await flushTab('HONOR');
+          await flushKey('honorEntries');
         }
         if (Array.isArray(parsed.ulanganEntries)) {
           const nextUlangan = parsed.ulanganEntries.map((u) => ({
             ...u,
             schoolId: currentSchool.id,
-            ownerUid: sessionUser.uid,
+            ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
           }));
           latestUlanganRef.current = nextUlangan;
           setUlanganEntries(nextUlangan);
-          await flushTab('ULANGAN');
+          await flushKey('ulanganEntries');
         }
         return {
           ok: true,
-          message: `Berhasil memulihkan ${nextItems.length} rincian anggaran ke Google Sheets.`,
+          message: `Berhasil memulihkan ${nextItems.length} rincian anggaran dari cadangan JSON.`,
         };
       } catch (err) {
         setSavingState('error');
         return {
           ok: false,
-          message: err instanceof Error ? err.message : 'Gagal memulihkan cadangan ke Google Sheets.',
+          message: err instanceof Error ? err.message : 'Gagal memulihkan cadangan JSON.',
         };
       }
     },
-    [sessionUser, flushTab]
+    [flushKey]
   );
 
   return {
-    authReady,
-    needsAuth,
-    authExpired,
-    sessionUser,
-    accessToken,
-    userProfile,
     activeRoleView,
     setActiveRoleView,
-    spreadsheetId,
-    spreadsheetTitle,
-    spreadsheetUrl: spreadsheetId ? getSpreadsheetUrl(spreadsheetId) : null,
-    sheetError,
-    schoolReadyState,
-    needsSchoolSetup: schoolReadyState === 'needs_setup',
-    needsSpreadsheetSetup: !spreadsheetId || schoolReadyState === 'disconnected',
+    storageError,
+    gasConfig,
     school,
     items,
     honorEntries,
@@ -2019,15 +1931,13 @@ export function useRkasStore() {
     savingState,
     hasUnsavedChanges,
     lastSavedAt,
-    signInWithGoogle,
-    signOutAccount,
-    createNewSpreadsheet,
-    connectExistingSpreadsheet,
-    disconnectSpreadsheet,
-    reloadFromSpreadsheet,
-    initializeSchool,
+    connectGasSheet,
+    disconnectGasSheet,
+    pushAllToGasSheet,
+    pullAllFromGasSheet,
+    persistRaporData,
     updateSchoolProfile,
-    saveAllToSpreadsheet,
+    saveAllNow,
     setBudgetItemsDirectly,
     addBudgetItem,
     updateBudgetItem,
@@ -2059,6 +1969,6 @@ export function useRkasStore() {
     clearUploadedKegiatan,
     exportJsonBackup,
     restoreJsonBackup,
-    handleSheetsError,
+    handleStorageError,
   };
 }

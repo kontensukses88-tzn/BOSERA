@@ -15,21 +15,7 @@ import {
 } from '../types/rkas';
 import { createEmptyMonths } from '../utils/rkasMath';
 
-const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
-
 export const MAX_IMPORT_ROWS = 100_000;
-const MAX_CHUNK_ROWS = 5_000;
-const MAX_CHUNK_BYTES = 1_500_000;
-const MAX_RETRY_ATTEMPTS = 3;
-
-export class SheetsApiError extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = 'SheetsApiError';
-    this.status = status;
-  }
-}
 
 export const TAB_NAMES = {
   SCHOOL: 'school_profile',
@@ -43,7 +29,9 @@ export const TAB_NAMES = {
   RAPOR_ROWS: 'rapor_pbd_rows',
 } as const;
 
-export const SHEET_HEADERS: Record<keyof typeof TAB_NAMES, string[]> = {
+export type SheetTabKey = keyof typeof TAB_NAMES;
+
+export const SHEET_HEADERS: Record<SheetTabKey, string[]> = {
   SCHOOL: [
     'id',
     'ownerUid',
@@ -198,6 +186,7 @@ export interface RaporSpreadsheetData {
 
 export interface FullSpreadsheetData {
   title: string;
+  sheetUrl?: string;
   school: SchoolProfile | null;
   items: BudgetItem[];
   honorEntries: HonorEntry[];
@@ -208,366 +197,12 @@ export interface FullSpreadsheetData {
   rapor: RaporSpreadsheetData;
 }
 
-export function extractSpreadsheetId(raw: string): string {
-  const trimmed = raw.trim();
-  const urlMatch = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-  if (urlMatch) return urlMatch[1];
-  if (/^[a-zA-Z0-9-_]{20,}$/.test(trimmed)) return trimmed;
-  return '';
-}
-
-export function getSpreadsheetUrl(spreadsheetId: string): string {
-  return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
-}
-
 function safeJsonParse<T>(raw: unknown, fallback: T): T {
   if (typeof raw !== 'string' || !raw.trim()) return fallback;
   try {
     return JSON.parse(raw) as T;
   } catch {
     return fallback;
-  }
-}
-
-async function sheetsFetch<T>(
-  url: string,
-  accessToken: string,
-  init: RequestInit = {}
-): Promise<T> {
-  for (let attempt = 0; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
-    const res = await fetch(url, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-        ...(init.headers || {}),
-      },
-    });
-
-    if (res.ok) {
-      return res.json() as Promise<T>;
-    }
-
-    if ((res.status === 429 || res.status === 503) && attempt < MAX_RETRY_ATTEMPTS) {
-      const retryAfterHeader = res.headers.get('retry-after');
-      const retryAfterSec = retryAfterHeader ? Number(retryAfterHeader) : NaN;
-      const delayMs =
-        Number.isFinite(retryAfterSec) && retryAfterSec > 0
-          ? Math.min(retryAfterSec * 1000, 15_000)
-          : 1500 * Math.pow(2, attempt);
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-      continue;
-    }
-
-    let message = `Google Sheets API error (${res.status})`;
-    try {
-      const errBody = await res.json();
-      if (errBody?.error?.message) {
-        message = String(errBody.error.message);
-      }
-    } catch {
-      // Ignore parse error
-    }
-    throw new SheetsApiError(message, res.status);
-  }
-
-  throw new SheetsApiError('Google Sheets API error: melebihi batas percobaan ulang.', 429);
-}
-
-interface SpreadsheetMetaResponse {
-  spreadsheetId: string;
-  properties?: { title?: string };
-  sheets?: Array<{
-    properties?: {
-      sheetId?: number;
-      title?: string;
-      gridProperties?: { rowCount?: number; columnCount?: number };
-    };
-  }>;
-}
-
-function getInitialRowCount(key: keyof typeof TAB_NAMES): number {
-  return key === 'SCHOOL' || key === 'RAPOR_META' ? 20 : 1000;
-}
-
-export async function getSpreadsheetMeta(
-  accessToken: string,
-  spreadsheetId: string
-): Promise<SpreadsheetMetaResponse> {
-  const encodedId = encodeURIComponent(spreadsheetId);
-  return sheetsFetch<SpreadsheetMetaResponse>(
-    `${SHEETS_API_BASE}/${encodedId}?fields=spreadsheetId,properties.title,sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))`,
-    accessToken
-  );
-}
-
-export async function createRkasSpreadsheet(
-  accessToken: string,
-  title: string
-): Promise<{ spreadsheetId: string; title: string }> {
-  const sheetEntries = (Object.keys(TAB_NAMES) as Array<keyof typeof TAB_NAMES>).map(
-    (key, idx) => ({
-      properties: {
-        sheetId: idx + 1,
-        title: TAB_NAMES[key],
-        gridProperties: {
-          frozenRowCount: 1,
-          rowCount: getInitialRowCount(key),
-          columnCount: SHEET_HEADERS[key].length,
-        },
-      },
-    })
-  );
-
-  const created = await sheetsFetch<SpreadsheetMetaResponse>(
-    SHEETS_API_BASE,
-    accessToken,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        properties: { title },
-        sheets: sheetEntries,
-      }),
-    }
-  );
-
-  const spreadsheetId = created.spreadsheetId;
-
-  // Populate header rows in a single batchUpdate
-  const data = (Object.keys(TAB_NAMES) as Array<keyof typeof TAB_NAMES>).map((key) => ({
-    range: `'${TAB_NAMES[key]}'!A1`,
-    values: [SHEET_HEADERS[key]],
-  }));
-
-  await sheetsFetch(
-    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values:batchUpdate`,
-    accessToken,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        valueInputOption: 'RAW',
-        data,
-      }),
-    }
-  );
-
-  return { spreadsheetId, title: created.properties?.title || title };
-}
-
-export async function ensureRkasSheets(
-  accessToken: string,
-  spreadsheetId: string
-): Promise<SpreadsheetMetaResponse> {
-  const meta = await getSpreadsheetMeta(accessToken, spreadsheetId);
-  const existingTitles = new Set(
-    (meta.sheets || []).map((s) => s.properties?.title || '').filter(Boolean)
-  );
-
-  const missingKeys = (Object.keys(TAB_NAMES) as Array<keyof typeof TAB_NAMES>).filter(
-    (k) => !existingTitles.has(TAB_NAMES[k])
-  );
-
-  if (missingKeys.length > 0) {
-    await sheetsFetch(
-      `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
-      accessToken,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          requests: missingKeys.map((k) => ({
-            addSheet: {
-              properties: {
-                title: TAB_NAMES[k],
-                gridProperties: {
-                  frozenRowCount: 1,
-                  rowCount: getInitialRowCount(k),
-                  columnCount: SHEET_HEADERS[k].length,
-                },
-              },
-            },
-          })),
-        }),
-      }
-    );
-
-    const headerData = missingKeys.map((k) => ({
-      range: `'${TAB_NAMES[k]}'!A1`,
-      values: [SHEET_HEADERS[k]],
-    }));
-
-    await sheetsFetch(
-      `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values:batchUpdate`,
-      accessToken,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          valueInputOption: 'RAW',
-          data: headerData,
-        }),
-      }
-    );
-  }
-
-  return meta;
-}
-
-function colLetter(colCount: number): string {
-  let n = colCount;
-  let result = '';
-  while (n > 0) {
-    const rem = (n - 1) % 26;
-    result = String.fromCharCode(65 + rem) + result;
-    n = Math.floor((n - 1) / 26);
-  }
-  return result || 'A';
-}
-
-async function ensureTabGridCapacity(
-  accessToken: string,
-  spreadsheetId: string,
-  tabKey: keyof typeof TAB_NAMES,
-  requiredRows: number,
-  requiredCols: number
-): Promise<void> {
-  if (requiredRows > MAX_IMPORT_ROWS + 1) {
-    throw new Error(
-      `Jumlah baris (${(requiredRows - 1).toLocaleString('id-ID')}) melebihi batas maksimal impor ${MAX_IMPORT_ROWS.toLocaleString('id-ID')} baris.`
-    );
-  }
-
-  const tabName = TAB_NAMES[tabKey];
-  let meta = await getSpreadsheetMeta(accessToken, spreadsheetId);
-  let targetSheet = (meta.sheets || []).find((s) => s.properties?.title === tabName);
-
-  if (!targetSheet?.properties || typeof targetSheet.properties.sheetId !== 'number') {
-    await ensureRkasSheets(accessToken, spreadsheetId);
-    meta = await getSpreadsheetMeta(accessToken, spreadsheetId);
-    targetSheet = (meta.sheets || []).find((s) => s.properties?.title === tabName);
-  }
-
-  const sheetId = targetSheet?.properties?.sheetId;
-  if (typeof sheetId !== 'number') {
-    throw new Error(`Tab Google Sheets "${tabName}" tidak ditemukan.`);
-  }
-
-  const currentRows = targetSheet?.properties?.gridProperties?.rowCount ?? 1000;
-  const currentCols = targetSheet?.properties?.gridProperties?.columnCount ?? 26;
-
-  const needsRowExpand = currentRows < requiredRows;
-  const needsColExpand = currentCols < requiredCols;
-
-  if (!needsRowExpand && !needsColExpand) return;
-
-  const nextRowCount = Math.max(currentRows, requiredRows);
-  const nextColCount = Math.max(currentCols, requiredCols);
-
-  await sheetsFetch(
-    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
-    accessToken,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        requests: [
-          {
-            updateSheetProperties: {
-              properties: {
-                sheetId,
-                gridProperties: {
-                  rowCount: nextRowCount,
-                  columnCount: nextColCount,
-                },
-              },
-              fields: 'gridProperties.rowCount,gridProperties.columnCount',
-            },
-          },
-        ],
-      }),
-    }
-  );
-}
-
-function splitRowsIntoChunks(
-  allRows: Array<Array<string | number>>
-): Array<{ startRow: number; values: Array<Array<string | number>> }> {
-  const chunks: Array<{ startRow: number; values: Array<Array<string | number>> }> = [];
-  let cursor = 0;
-
-  while (cursor < allRows.length) {
-    const startRow = cursor + 1;
-    const chunk: Array<Array<string | number>> = [];
-    let approxBytes = 0;
-
-    while (cursor < allRows.length && chunk.length < MAX_CHUNK_ROWS) {
-      const row = allRows[cursor];
-      let rowBytes = 4;
-      for (let i = 0; i < row.length; i++) {
-        const cell = row[i];
-        rowBytes += typeof cell === 'string' ? cell.length + 3 : 10;
-      }
-      if (chunk.length > 0 && approxBytes + rowBytes > MAX_CHUNK_BYTES) {
-        break;
-      }
-      chunk.push(row);
-      approxBytes += rowBytes;
-      cursor++;
-    }
-
-    chunks.push({ startRow, values: chunk });
-  }
-
-  return chunks;
-}
-
-export async function writeTabRows(
-  accessToken: string,
-  spreadsheetId: string,
-  tabKey: keyof typeof TAB_NAMES,
-  rows: Array<Array<string | number>>
-): Promise<void> {
-  if (rows.length > MAX_IMPORT_ROWS) {
-    throw new Error(
-      `Jumlah baris (${rows.length.toLocaleString('id-ID')}) melebihi batas maksimal impor ${MAX_IMPORT_ROWS.toLocaleString('id-ID')} baris.`
-    );
-  }
-
-  const tabName = TAB_NAMES[tabKey];
-  const headers = SHEET_HEADERS[tabKey];
-  const encodedId = encodeURIComponent(spreadsheetId);
-  const allRows = [headers, ...rows];
-
-  // Expand Google Sheets grid capacity dynamically before clearing/writing
-  await ensureTabGridCapacity(
-    accessToken,
-    spreadsheetId,
-    tabKey,
-    allRows.length,
-    headers.length
-  );
-
-  // Clear existing range first so deleted trailing rows are completely removed
-  const clearRange = `'${tabName}'!A:${colLetter(headers.length)}`;
-  await sheetsFetch(
-    `${SHEETS_API_BASE}/${encodedId}/values/${encodeURIComponent(clearRange)}:clear`,
-    accessToken,
-    { method: 'POST', body: JSON.stringify({}) }
-  );
-
-  // Chunk large writes by row count and payload size to stay safely within API limits & quota
-  const chunks = splitRowsIntoChunks(allRows);
-  for (const chunk of chunks) {
-    const range = `'${tabName}'!A${chunk.startRow}`;
-    await sheetsFetch(
-      `${SHEETS_API_BASE}/${encodedId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
-      accessToken,
-      {
-        method: 'PUT',
-        body: JSON.stringify({
-          range,
-          majorDimension: 'ROWS',
-          values: chunk.values,
-        }),
-      }
-    );
   }
 }
 
@@ -755,47 +390,29 @@ export function serializeRaporRows(rapor: {
   return out;
 }
 
-interface BatchGetResponse {
-  valueRanges?: Array<{
-    range: string;
-    values?: Array<Array<string>>;
-  }>;
-}
-
-export async function loadAllFromSpreadsheet(
-  accessToken: string,
-  spreadsheetId: string
-): Promise<FullSpreadsheetData> {
-  const meta = await ensureRkasSheets(accessToken, spreadsheetId);
-  const encodedId = encodeURIComponent(spreadsheetId);
-  const keys = Object.keys(TAB_NAMES) as Array<keyof typeof TAB_NAMES>;
-  const rangesParam = keys
-    .map((k) => `ranges=${encodeURIComponent(`'${TAB_NAMES[k]}'!A2:${colLetter(SHEET_HEADERS[k].length)}`)}`)
-    .join('&');
-
-  const res = await sheetsFetch<BatchGetResponse>(
-    `${SHEETS_API_BASE}/${encodedId}/values:batchGet?${rangesParam}&valueRenderOption=UNFORMATTED_VALUE`,
-    accessToken
-  );
-
-  const byKey = {} as Record<keyof typeof TAB_NAMES, Array<Array<unknown>>>;
-  keys.forEach((k, idx) => {
-    byKey[k] = res.valueRanges?.[idx]?.values || [];
-  });
+export function parseTabsToFullData(
+  tabsByName: Record<string, Array<Array<unknown>>>,
+  title = 'Google Sheets SI-RKAS 2027',
+  sheetUrl?: string
+): FullSpreadsheetData {
+  const getRows = (key: SheetTabKey): Array<Array<unknown>> => {
+    const raw = tabsByName[TAB_NAMES[key]];
+    return Array.isArray(raw) ? raw : [];
+  };
 
   // 1. School profile
   let school: SchoolProfile | null = null;
-  const sRow = byKey.SCHOOL.find((r) => r[0] && String(r[0]).trim());
+  const sRow = getRows('SCHOOL').find((r) => r && r[0] && String(r[0]).trim());
   if (sRow) {
     const rawPrefs = safeJsonParse<Record<string, unknown>>(sRow[21], {});
     school = {
       id: String(sRow[0] || ''),
-      ownerUid: String(sRow[1] || ''),
+      ownerUid: String(sRow[1] || 'local_school'),
       tahun_anggaran: Number(sRow[2]) || 2027,
       npsn: String(sRow[3] || ''),
       nama_sekolah: String(sRow[4] || ''),
       kecamatan: String(sRow[5] || ''),
-      sumber_dana: String(sRow[6] || 'BOSP REGULER'),
+      sumber_dana: String(sRow[6] || 'BOSP Reguler'),
       sumber_dana_list: safeJsonParse<SumberDanaItem[]>(sRow[7], []),
       pagu_tahap_1: Number(sRow[8]) || 0,
       pagu_tahap_2: Number(sRow[9]) || 0,
@@ -828,8 +445,8 @@ export async function loadAllFromSpreadsheet(
   }
 
   // 2. Budget items
-  const items: BudgetItem[] = byKey.BUDGET_ITEMS
-    .filter((r) => r[0] && String(r[0]).trim())
+  const items: BudgetItem[] = getRows('BUDGET_ITEMS')
+    .filter((r) => r && r[0] && String(r[0]).trim())
     .map((r) => {
       const satDefault = String(r[18] || 'Unit');
       const harga = Number(r[19]) || 0;
@@ -839,8 +456,8 @@ export async function loadAllFromSpreadsheet(
       );
       return {
         id: String(r[0]),
-        schoolId: String(r[1] || school?.id || ''),
-        ownerUid: String(r[2] || school?.ownerUid || ''),
+        schoolId: String(r[1] || school?.id || 'school_local'),
+        ownerUid: String(r[2] || school?.ownerUid || 'local_school'),
         kegiatan_id: String(r[3] || ''),
         kode_program_snp: String(r[4] || ''),
         nama_snp: String(r[5] || ''),
@@ -858,7 +475,7 @@ export async function loadAllFromSpreadsheet(
         uraian_custom: String(r[17] || ''),
         satuan_default: satDefault,
         harga_satuan: harga,
-        sumber_dana: String(r[20] || 'BOSP REGULER'),
+        sumber_dana: String(r[20] || 'BOSP Reguler'),
         total_tahap_1: Number(r[21]) || 0,
         total_tahap_2: Number(r[22]) || 0,
         total_tahunan: Number(r[23]) || 0,
@@ -872,14 +489,14 @@ export async function loadAllFromSpreadsheet(
     .sort((a, b) => a.kode_anggaran.localeCompare(b.kode_anggaran));
 
   // 3. Honor entries
-  const honorEntries: HonorEntry[] = byKey.HONOR
-    .filter((r) => r[0] && String(r[0]).trim())
+  const honorEntries: HonorEntry[] = getRows('HONOR')
+    .filter((r) => r && r[0] && String(r[0]).trim())
     .map((r) => {
       const honorBulan = Math.max(0, Number(r[7]) || 0);
       return {
         id: String(r[0]),
-        schoolId: String(r[1] || school?.id || ''),
-        ownerUid: String(r[2] || school?.ownerUid || ''),
+        schoolId: String(r[1] || school?.id || 'school_local'),
+        ownerUid: String(r[2] || school?.ownerUid || 'local_school'),
         kelompok: String(r[3] || 'guru_nuptk') as HonorKelompok,
         nama: String(r[4] || ''),
         nuptk: String(r[5] || ''),
@@ -890,8 +507,8 @@ export async function loadAllFromSpreadsheet(
     });
 
   // 4. Ulangan entries
-  const ulanganEntries: UlanganEntry[] = byKey.ULANGAN
-    .filter((r) => r[0] && String(r[0]).trim())
+  const ulanganEntries: UlanganEntry[] = getRows('ULANGAN')
+    .filter((r) => r && r[0] && String(r[0]).trim())
     .map((r) => {
       const jumlahSiswa = Math.max(0, Math.round(Number(r[4]) || 0));
       const lembar = Math.max(0, Math.round(Number(r[5]) || 0));
@@ -909,8 +526,8 @@ export async function loadAllFromSpreadsheet(
       const totalTahunan = Math.round(totalPerKegiatan * cleanBulan.length);
       return {
         id: String(r[0]),
-        schoolId: String(r[1] || school?.id || ''),
-        ownerUid: String(r[2] || school?.ownerUid || ''),
+        schoolId: String(r[1] || school?.id || 'school_local'),
+        ownerUid: String(r[2] || school?.ownerUid || 'local_school'),
         kelas: String(r[3] || ''),
         jumlah_siswa: jumlahSiswa,
         lembar,
@@ -923,8 +540,8 @@ export async function loadAllFromSpreadsheet(
     });
 
   // 5. Custom refs
-  const customRefs: RefRekeningBarang[] = byKey.CUSTOM_REFS
-    .filter((r) => r[0] && String(r[0]).trim())
+  const customRefs: RefRekeningBarang[] = getRows('CUSTOM_REFS')
+    .filter((r) => r && r[0] && String(r[0]).trim())
     .map((r) => ({
       id: String(r[0]),
       kategori: r[3] === 'MODAL' ? 'MODAL' : 'BARJAS',
@@ -939,16 +556,15 @@ export async function loadAllFromSpreadsheet(
 
   // 6. Catalog items grouped into chunks
   const catMap = new Map<string, CatalogChunkRecord>();
-  byKey.CATALOG_ITEMS.forEach((r) => {
-    const chunkId = String(r[0] || '').trim();
+  getRows('CATALOG_ITEMS').forEach((r) => {
+    const chunkId = String(r?.[0] || '').trim();
     if (!chunkId) return;
     let group = catMap.get(chunkId);
     if (!group) {
       const katRaw = String(r[1] || 'CAMPURAN');
       group = {
         id: chunkId,
-        kategori:
-          katRaw === 'BARJAS' || katRaw === 'MODAL' ? katRaw : 'CAMPURAN',
+        kategori: katRaw === 'BARJAS' || katRaw === 'MODAL' ? katRaw : 'CAMPURAN',
         fileName: String(r[2] || 'Unggahan Excel'),
         chunkIndex: 0,
         totalChunks: 1,
@@ -977,8 +593,8 @@ export async function loadAllFromSpreadsheet(
 
   // 7. Kegiatan items grouped into chunks
   const kegMap = new Map<string, KegiatanChunkRecord>();
-  byKey.KEGIATAN_ITEMS.forEach((r) => {
-    const chunkId = String(r[0] || '').trim();
+  getRows('KEGIATAN_ITEMS').forEach((r) => {
+    const chunkId = String(r?.[0] || '').trim();
     if (!chunkId) return;
     let group = kegMap.get(chunkId);
     if (!group) {
@@ -1016,7 +632,7 @@ export async function loadAllFromSpreadsheet(
 
   // 8. Rapor PBD meta & rows
   let raporMeta: RaporPbdMeta | null = null;
-  const metaRow = byKey.RAPOR_META.find((r) => String(r[0] || '') === 'meta');
+  const metaRow = getRows('RAPOR_META').find((r) => String(r?.[0] || '') === 'meta');
   if (metaRow) {
     raporMeta = safeJsonParse<RaporPbdMeta | null>(metaRow[1], null);
   }
@@ -1026,9 +642,9 @@ export async function loadAllFromSpreadsheet(
   const rkjpRows: RaporRkjpRow[] = [];
   const rktRows: RaporRktRow[] = [];
 
-  for (const r of byKey.RAPOR_ROWS) {
-    const sec = String(r[0] || '');
-    const parsed = safeJsonParse<unknown>(r[3], null);
+  for (const r of getRows('RAPOR_ROWS')) {
+    const sec = String(r?.[0] || '');
+    const parsed = safeJsonParse<unknown>(r?.[3], null);
     if (!parsed || typeof parsed !== 'object') continue;
     if (sec === 'rekom_keseluruhan') keseluruhan.push(parsed as RaporRekomRow);
     else if (sec === 'rekom_prioritas') prioritas.push(parsed as RaporRekomRow);
@@ -1042,7 +658,8 @@ export async function loadAllFromSpreadsheet(
   rktRows.sort((a, b) => a.no - b.no);
 
   return {
-    title: meta.properties?.title || 'Database SI-RKAS 2027',
+    title,
+    sheetUrl,
     school,
     items,
     honorEntries,

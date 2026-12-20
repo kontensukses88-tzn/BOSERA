@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GoogleSessionUser } from '../services/googleAuth';
-import {
-  RaporSpreadsheetData,
-  serializeRaporMetaRows,
-  serializeRaporRows,
-  writeTabRows,
-} from '../services/sheetsDb';
+import { RaporSpreadsheetData } from '../services/sheetsDb';
 import {
   BudgetItem,
   RaporPbdMeta,
@@ -28,27 +22,23 @@ function sanitizeId(raw: string): string {
 }
 
 export function useRaporPbd(params: {
-  sessionUser: GoogleSessionUser | null;
-  accessToken: string | null;
-  spreadsheetId: string | null;
   school: SchoolProfile | null;
   items: BudgetItem[];
   kegiatanList: RefKegiatan[];
   catalogItems: RefRekeningBarang[];
   initialData: RaporSpreadsheetData;
   onReplaceBudgetItems: (nextList: BudgetItem[]) => Promise<void>;
+  onPersistRapor: (next: RaporSpreadsheetData) => Promise<void>;
   onError?: (err: unknown, fallbackMessage: string) => void;
 }) {
   const {
-    sessionUser,
-    accessToken,
-    spreadsheetId,
     school,
     items,
     kegiatanList,
     catalogItems,
     initialData,
     onReplaceBudgetItems,
+    onPersistRapor,
     onError,
   } = params;
 
@@ -81,39 +71,9 @@ export function useRaporPbd(params: {
     setRktRows(initialData.rktRows);
   }, [initialData]);
 
-  const persistRapor = useCallback(
-    async (next: {
-      meta: RaporPbdMeta | null;
-      keseluruhan: RaporRekomRow[];
-      prioritas: RaporRekomRow[];
-      rkjpRows: RaporRkjpRow[];
-      rktRows: RaporRktRow[];
-    }) => {
-      if (!accessToken || !spreadsheetId) return;
-      await writeTabRows(
-        accessToken,
-        spreadsheetId,
-        'RAPOR_META',
-        serializeRaporMetaRows(next.meta)
-      );
-      await writeTabRows(
-        accessToken,
-        spreadsheetId,
-        'RAPOR_ROWS',
-        serializeRaporRows({
-          keseluruhan: next.keseluruhan,
-          prioritas: next.prioritas,
-          rkjpRows: next.rkjpRows,
-          rktRows: next.rktRows,
-        })
-      );
-    },
-    [accessToken, spreadsheetId]
-  );
-
   const importRaporPbd = useCallback(
     async (parsed: ParsedRaporPbdResult) => {
-      if (!accessToken || !spreadsheetId || !school) return;
+      if (!school) return;
       setSaving(true);
       try {
         const nextMeta: RaporPbdMeta = {
@@ -126,7 +86,7 @@ export function useRaporPbd(params: {
         setPrioritas(parsed.prioritas);
         setRkjpRows(parsed.rkjp);
         setRktRows(parsed.rkt);
-        await persistRapor({
+        await onPersistRapor({
           meta: nextMeta,
           keseluruhan: parsed.keseluruhan,
           prioritas: parsed.prioritas,
@@ -134,13 +94,13 @@ export function useRaporPbd(params: {
           rktRows: parsed.rkt,
         });
       } catch (err) {
-        onError?.(err, 'Gagal menyimpan data Rapor Pendidikan ke Google Sheets.');
+        onError?.(err, 'Gagal menyimpan data Rapor Pendidikan.');
         throw err;
       } finally {
         setSaving(false);
       }
     },
-    [accessToken, spreadsheetId, school, persistRapor, onError]
+    [school, onPersistRapor, onError]
   );
 
   const toggleRekomToRkas = useCallback(
@@ -148,8 +108,8 @@ export function useRaporPbd(params: {
       row: RaporRekomRow,
       nextChecked: boolean
     ): Promise<{ ok: boolean; message: string; budgetItemId?: string }> => {
-      if (!sessionUser || !school || !accessToken || !spreadsheetId) {
-        return { ok: false, message: 'Google Sheets belum terhubung.' };
+      if (!school) {
+        return { ok: false, message: 'Profil sekolah belum siap.' };
       }
       if (school.status_pengesahan === 'disetujui') {
         return { ok: false, message: 'RKAS sudah disahkan final (terkunci).' };
@@ -185,7 +145,7 @@ export function useRaporPbd(params: {
             const newItem: BudgetItem = recalcBudgetItem({
               id: budgetItemId,
               schoolId: school.id,
-              ownerUid: school.ownerUid || sessionUser.uid,
+              ownerUid: school.ownerUid || 'local_school',
               kegiatan_id: (resolvedKeg.id || 'KEG_PBD').slice(0, 64),
               kode_program_snp: resolvedKeg.kode_program_snp.slice(0, 16),
               nama_snp: resolvedKeg.nama_snp.slice(0, 200),
@@ -275,7 +235,7 @@ export function useRaporPbd(params: {
           setPrioritas(nextPrio);
           setRkjpRows(nextRkjp);
           setRktRows(nextRkt);
-          await persistRapor({
+          await onPersistRapor({
             meta: metaRef.current,
             keseluruhan: nextKes,
             prioritas: nextPrio,
@@ -313,7 +273,7 @@ export function useRaporPbd(params: {
           setPrioritas(nextPrio);
           setRkjpRows(nextRkjp);
           setRktRows(nextRkt);
-          await persistRapor({
+          await onPersistRapor({
             meta: metaRef.current,
             keseluruhan: nextKes,
             prioritas: nextPrio,
@@ -327,28 +287,17 @@ export function useRaporPbd(params: {
           };
         }
       } catch (err) {
-        onError?.(err, 'Gagal memperbarui keterkaitan Rapor Pendidikan di Google Sheets.');
-        return { ok: false, message: 'Gagal memperbarui Google Sheets.' };
+        onError?.(err, 'Gagal memperbarui keterkaitan Rapor Pendidikan.');
+        return { ok: false, message: 'Gagal memperbarui data.' };
       } finally {
         setSaving(false);
       }
     },
-    [
-      sessionUser,
-      school,
-      accessToken,
-      spreadsheetId,
-      kegiatanList,
-      catalogItems,
-      onReplaceBudgetItems,
-      persistRapor,
-      onError,
-    ]
+    [school, kegiatanList, catalogItems, onReplaceBudgetItems, onPersistRapor, onError]
   );
 
   const updateRekomMapping = useCallback(
     async (rowId: string, sheetType: 'keseluruhan' | 'prioritas', newKodeKegiatan: string) => {
-      if (!accessToken || !spreadsheetId) return;
       const matched = kegiatanList.find((k) => k.kode_kegiatan === newKodeKegiatan);
       const updateList = (list: RaporRekomRow[]) =>
         list.map((r) =>
@@ -369,7 +318,7 @@ export function useRaporPbd(params: {
       try {
         setKeseluruhan(nextKes);
         setPrioritas(nextPrio);
-        await persistRapor({
+        await onPersistRapor({
           meta: metaRef.current,
           keseluruhan: nextKes,
           prioritas: nextPrio,
@@ -377,22 +326,21 @@ export function useRaporPbd(params: {
           rktRows: rktRef.current,
         });
       } catch (err) {
-        onError?.(err, 'Gagal menyimpan pemetaan kegiatan ke Google Sheets.');
+        onError?.(err, 'Gagal menyimpan pemetaan kegiatan.');
       } finally {
         setSaving(false);
       }
     },
-    [accessToken, spreadsheetId, kegiatanList, persistRapor, onError]
+    [kegiatanList, onPersistRapor, onError]
   );
 
   const saveRkjpRows = useCallback(
     async (rows: RaporRkjpRow[]) => {
-      if (!accessToken || !spreadsheetId) return;
       setSaving(true);
       try {
         const numbered = rows.map((r, idx) => ({ ...r, no: idx + 1 }));
         setRkjpRows(numbered);
-        await persistRapor({
+        await onPersistRapor({
           meta: metaRef.current,
           keseluruhan: keseluruhanRef.current,
           prioritas: prioritasRef.current,
@@ -400,17 +348,16 @@ export function useRaporPbd(params: {
           rktRows: rktRef.current,
         });
       } catch (err) {
-        onError?.(err, 'Gagal menyimpan RKJP ke Google Sheets.');
+        onError?.(err, 'Gagal menyimpan RKJP.');
       } finally {
         setSaving(false);
       }
     },
-    [accessToken, spreadsheetId, persistRapor, onError]
+    [onPersistRapor, onError]
   );
 
   const saveRktRows = useCallback(
     async (rows: RaporRktRow[]) => {
-      if (!accessToken || !spreadsheetId) return;
       setSaving(true);
       try {
         const numbered = rows.map((r, idx) => ({
@@ -419,7 +366,7 @@ export function useRaporPbd(params: {
           total: Math.round((Number(r.jumlah) || 0) * (Number(r.harga_satuan) || 0)),
         }));
         setRktRows(numbered);
-        await persistRapor({
+        await onPersistRapor({
           meta: metaRef.current,
           keseluruhan: keseluruhanRef.current,
           prioritas: prioritasRef.current,
@@ -427,12 +374,12 @@ export function useRaporPbd(params: {
           rktRows: numbered,
         });
       } catch (err) {
-        onError?.(err, 'Gagal menyimpan RKT ke Google Sheets.');
+        onError?.(err, 'Gagal menyimpan RKT.');
       } finally {
         setSaving(false);
       }
     },
-    [accessToken, spreadsheetId, persistRapor, onError]
+    [onPersistRapor, onError]
   );
 
   const syncRktFromRkas = useCallback(async (): Promise<number> => {
@@ -515,7 +462,6 @@ export function useRaporPbd(params: {
   }, [school, items, saveRktRows]);
 
   const clearRaporPbdData = useCallback(async () => {
-    if (!accessToken || !spreadsheetId) return;
     setSaving(true);
     try {
       setMeta(null);
@@ -523,7 +469,7 @@ export function useRaporPbd(params: {
       setPrioritas([]);
       setRkjpRows([]);
       setRktRows([]);
-      await persistRapor({
+      await onPersistRapor({
         meta: null,
         keseluruhan: [],
         prioritas: [],
@@ -531,11 +477,11 @@ export function useRaporPbd(params: {
         rktRows: [],
       });
     } catch (err) {
-      onError?.(err, 'Gagal menghapus data Rapor Pendidikan dari Google Sheets.');
+      onError?.(err, 'Gagal menghapus data Rapor Pendidikan.');
     } finally {
       setSaving(false);
     }
-  }, [accessToken, spreadsheetId, persistRapor, onError]);
+  }, [onPersistRapor, onError]);
 
   return {
     meta,

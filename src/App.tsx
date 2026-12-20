@@ -6,17 +6,15 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ClipboardCopy,
+  Database,
   ExternalLink,
   FileSpreadsheet,
-  Link2,
-  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   PieChart,
   Plus,
   Printer,
-  RefreshCw,
   Save,
   Sheet,
   Table2,
@@ -25,7 +23,6 @@ import {
 import { AddItemModal } from './components/AddItemModal';
 import { AddItemPreset, AnalisisBelanjaView } from './components/AnalisisBelanjaView';
 import { ConfirmDialog } from './components/ConfirmDialog';
-import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { PaguControlBar } from './components/PaguControlBar';
 import { PrintRbkView } from './components/PrintRbkView';
 import { ProfilPaguView } from './components/ProfilPaguView';
@@ -35,13 +32,13 @@ import { MasterReferensiView } from './components/MasterReferensiView';
 import { RaporPendidikanView } from './components/RaporPendidikanView';
 import { ArkasCopyAssistantView } from './components/ArkasCopyAssistantView';
 import { RkasWorksheet } from './components/RkasWorksheet';
+import { SheetsSyncModal } from './components/SheetsSyncModal';
 import { useRkasStore } from './hooks/useRkasStore';
 import { useRaporPbd } from './hooks/useRaporPbd';
 import { BudgetItem, UserRole } from './types/rkas';
 import { applyDistribution } from './utils/rkasMath';
 import { AnalysisCategoryId } from './utils/rkasAnalysis';
-import { REF_KEGIATAN_LIST } from './data/refKegiatan';
-import { CATALOG_STATS, filterDefaultCatalog } from './data/refRekeningBarang';
+import { filterDefaultCatalog } from './data/refRekeningBarang';
 
 type NavTab =
   | 'worksheet'
@@ -74,20 +71,10 @@ interface PendingConfirm {
 
 export default function App() {
   const {
-    authReady,
-    needsAuth,
-    authExpired,
-    sessionUser,
-    accessToken,
-    userProfile,
     activeRoleView,
     setActiveRoleView,
-    spreadsheetId,
-    spreadsheetTitle,
-    spreadsheetUrl,
-    sheetError,
-    needsSpreadsheetSetup,
-    needsSchoolSetup,
+    storageError,
+    gasConfig,
     school,
     items,
     honorEntries,
@@ -101,15 +88,13 @@ export default function App() {
     loadingData,
     savingState,
     hasUnsavedChanges,
-    signInWithGoogle,
-    signOutAccount,
-    createNewSpreadsheet,
-    connectExistingSpreadsheet,
-    disconnectSpreadsheet,
-    reloadFromSpreadsheet,
-    initializeSchool,
+    connectGasSheet,
+    disconnectGasSheet,
+    pushAllToGasSheet,
+    pullAllFromGasSheet,
+    persistRaporData,
     updateSchoolProfile,
-    saveAllToSpreadsheet,
+    saveAllNow,
     setBudgetItemsDirectly,
     addBudgetItem,
     updateBudgetItem,
@@ -141,7 +126,7 @@ export default function App() {
     clearUploadedKegiatan,
     exportJsonBackup,
     restoreJsonBackup,
-    handleSheetsError,
+    handleStorageError,
   } = useRkasStore();
 
   const [activeTab, setActiveTab] = useState<NavTab>('worksheet');
@@ -151,6 +136,7 @@ export default function App() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addPreset, setAddPreset] = useState<AddItemPreset | null>(null);
   const [quickDistItem, setQuickDistItem] = useState<BudgetItem | null>(null);
+  const [sheetsModalOpen, setSheetsModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
@@ -170,12 +156,6 @@ export default function App() {
       return next;
     });
   };
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [settingUp, setSettingUp] = useState(false);
-  const [newSheetTitle, setNewSheetTitle] = useState('Database SI-RKAS 2027');
-  const [existingSheetInput, setExistingSheetInput] = useState('');
-  const [sheetConnectNotice, setSheetConnectNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [manualSaving, setManualSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
@@ -187,16 +167,14 @@ export default function App() {
   );
 
   const raporPbd = useRaporPbd({
-    sessionUser,
-    accessToken,
-    spreadsheetId,
     school,
     items,
     kegiatanList: mergedKegiatanList,
     catalogItems: combinedCatalogForPbd,
     initialData: raporInitialData,
     onReplaceBudgetItems: setBudgetItemsDirectly,
-    onError: handleSheetsError,
+    onPersistRapor: persistRaporData,
+    onError: handleStorageError,
   });
 
   const sumberDanaOptions = useMemo(() => {
@@ -209,7 +187,7 @@ export default function App() {
   const handleManualSave = async () => {
     setManualSaving(true);
     setSaveFeedback(null);
-    const res = await saveAllToSpreadsheet();
+    const res = await saveAllNow();
     setManualSaving(false);
     setSaveFeedback({ ok: res.ok, text: res.message });
     setTimeout(() => {
@@ -218,20 +196,15 @@ export default function App() {
     return res;
   };
 
-  const handleLogin = async () => {
-    setAuthError(null);
-    setIsLoggingIn(true);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal masuk dengan akun Google. Pastikan jendela pop-up diizinkan.'
-      );
-    } finally {
-      setIsLoggingIn(false);
+  const handleSaveFromWorksheet = async () => {
+    if (!gasConfig?.webAppUrl) {
+      setSheetsModalOpen(true);
+      return {
+        ok: true,
+        message: 'Data lokal tersimpan otomatis. Hubungkan URL Apps Script jika ingin sinkron ke Google Sheets.',
+      };
     }
+    return handleManualSave();
   };
 
   const runConfirmed = async () => {
@@ -245,321 +218,12 @@ export default function App() {
     }
   };
 
-  if (!authReady) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="text-xs font-medium text-slate-600">
-          Memeriksa sesi akun Google...
-        </div>
-      </div>
-    );
-  }
-
-  // Unauthenticated Portal
-  if (needsAuth || !sessionUser) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col">
-        <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-8">
-          <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-            SI-RKAS Sekolah 2027
-          </span>
-          <div className="hidden md:flex items-center gap-6 text-xs text-slate-600">
-            <span>Database Google Sheets</span>
-            <span>Referensi ARKAS 4</span>
-            <span>Matriks 12 Bulan RBK</span>
-          </div>
-          <GoogleSignInButton
-            onClick={handleLogin}
-            disabled={isLoggingIn}
-            label={isLoggingIn ? 'Menghubungkan...' : 'Sign in with Google'}
-          />
-        </header>
-
-        <main className="flex-1 flex items-center justify-center p-6">
-          <div className="max-w-3xl w-full bg-white border border-slate-200 rounded-xl p-8 md:p-10 space-y-6">
-            <div className="space-y-3">
-              <div className="text-xs font-medium text-slate-500">
-                Tahun Anggaran 2027 · Penyimpanan Berbasis Google Sheets
-              </div>
-              <h1 className="text-2xl md:text-3xl font-bold text-slate-900 leading-tight [text-wrap:balance]">
-                Aplikasi Penyusunan RKAS Sekolah dengan Database Google Sheets
-              </h1>
-              <p className="text-sm text-slate-600 leading-relaxed max-w-2xl">
-                Hubungkan akun Google Anda untuk menyimpan seluruh data Kertas Kerja RKAS, profil sekolah, analisis honorarium, ulangan harian, master referensi ({REF_KEGIATAN_LIST.length} kegiatan ARKAS 4 & {CATALOG_STATS.total.toLocaleString('id-ID')} katalog), serta Rapor Pendidikan langsung ke Google Sheets milik sekolah Anda (tanpa database Firestore).
-              </p>
-            </div>
-
-            {authExpired && (
-              <div className="px-4 py-2.5 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg">
-                Sesi akses Google Sheets telah berakhir. Silakan masuk kembali untuk melanjutkan penyuntingan data Anda.
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-200">
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
-                <div className="text-xs font-semibold text-slate-900">
-                  9 Tab Terstruktur
-                </div>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Profil sekolah, rincian anggaran, honor, ulangan harian, katalog, dan Rapor PBD tersimpan rapi per tab di spreadsheet.
-                </p>
-              </div>
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
-                <div className="text-xs font-semibold text-slate-900">
-                  Kendali Penuh Sekolah
-                </div>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  File database tersimpan langsung di Google Sheets akun Anda sehingga mudah dibuka, dicadangkan, atau diaudit kapan saja.
-                </p>
-              </div>
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
-                <div className="text-xs font-semibold text-slate-900">
-                  Ekspor RBK & ARKAS
-                </div>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Tetap lengkap dengan kontrol pagu Tahap 1 & 2, matriks volume 12 bulan, cetak PDF pengesahan, dan ekspor Excel (.xlsx).
-                </p>
-              </div>
-            </div>
-
-            {authError && (
-              <div className="px-4 py-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg">
-                {authError}
-              </div>
-            )}
-
-            <div className="pt-2 flex flex-wrap items-center gap-4">
-              <GoogleSignInButton
-                onClick={handleLogin}
-                disabled={isLoggingIn}
-                label={
-                  isLoggingIn
-                    ? 'Menghubungkan ke Google Sheets...'
-                    : 'Sign in with Google'
-                }
-              />
-              <span className="text-xs text-slate-500">
-                Akses hanya digunakan untuk membuat dan menyunting spreadsheet RKAS Anda.
-              </span>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
-  // Spreadsheet Connection / Creation Step
-  if (needsSpreadsheetSetup) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="max-w-2xl w-full bg-white border border-slate-200 rounded-xl p-8 space-y-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="text-xs text-slate-500">
-                {sessionUser.displayName} · {sessionUser.email}
-              </div>
-              <h1 className="text-xl font-bold text-slate-900 mt-1">
-                Hubungkan Database Google Sheets
-              </h1>
-              <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-                Buat file Google Sheets baru yang otomatis berisi 9 tab database SI-RKAS, atau tempel tautan/ID spreadsheet yang sudah ada untuk melanjutkan data sekolah Anda.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={signOutAccount}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Keluar</span>
-            </button>
-          </div>
-
-          {(sheetError || sheetConnectNotice) && (
-            <div
-              className={`px-4 py-2.5 text-xs rounded-lg border ${
-                sheetConnectNotice?.ok
-                  ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
-                  : 'text-red-800 bg-red-50 border-red-200'
-              }`}
-            >
-              {sheetConnectNotice?.text || sheetError}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Create new spreadsheet */}
-            <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="inline-flex items-center gap-2 text-xs font-semibold text-blue-900">
-                  <Sheet className="w-4 h-4" />
-                  <span>Buat Spreadsheet Baru</span>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Sistem akan membuat spreadsheet baru di akun Google Anda dengan header kolom siap pakai untuk seluruh modul RKAS.
-                </p>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    Nama File Google Sheets
-                  </label>
-                  <input
-                    type="text"
-                    value={newSheetTitle}
-                    onChange={(e) => setNewSheetTitle(e.target.value)}
-                    placeholder="Database SI-RKAS 2027"
-                    className="w-full h-9 px-3 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-blue-900"
-                  />
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={settingUp || loadingData}
-                onClick={async () => {
-                  setSettingUp(true);
-                  setSheetConnectNotice(null);
-                  const res = await createNewSpreadsheet(newSheetTitle);
-                  setSheetConnectNotice({ ok: res.ok, text: res.message });
-                  setSettingUp(false);
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-blue-900 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>
-                  {settingUp || loadingData
-                    ? 'Membuat Spreadsheet...'
-                    : 'Buat Database Google Sheets Baru'}
-                </span>
-              </button>
-            </div>
-
-            {/* Connect existing spreadsheet */}
-            <div className="p-5 bg-white border border-slate-200 rounded-xl flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
-                  <Link2 className="w-4 h-4" />
-                  <span>Gunakan Spreadsheet yang Ada</span>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Tempel tautan lengkap atau ID Google Sheets Anda. Tab RKAS yang belum ada akan dibuat otomatis tanpa menghapus tab lama.
-                </p>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    URL atau ID Spreadsheet
-                  </label>
-                  <input
-                    type="text"
-                    value={existingSheetInput}
-                    onChange={(e) => setExistingSheetInput(e.target.value)}
-                    placeholder="https://docs.google.com/spreadsheets/d/..."
-                    className="w-full h-9 px-3 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-blue-900"
-                  />
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={settingUp || loadingData || !existingSheetInput.trim()}
-                onClick={async () => {
-                  setSettingUp(true);
-                  setSheetConnectNotice(null);
-                  const res = await connectExistingSpreadsheet(existingSheetInput);
-                  setSheetConnectNotice({ ok: res.ok, text: res.message });
-                  setSettingUp(false);
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors"
-              >
-                <Link2 className="w-4 h-4" />
-                <span>
-                  {settingUp || loadingData ? 'Menghubungkan...' : 'Hubungkan Spreadsheet'}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // First-time School Workspace Setup inside the connected Spreadsheet
-  if (needsSchoolSetup) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="max-w-xl w-full bg-white border border-slate-200 rounded-xl p-8 space-y-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="text-xs text-slate-500">
-                Terhubung ke: <span className="font-medium text-slate-700">{spreadsheetTitle || spreadsheetId}</span>
-              </div>
-              <h1 className="text-xl font-bold text-slate-900 mt-1">
-                Inisialisasi Kertas Kerja RKAS TA 2027
-              </h1>
-              <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-                Pilih cara mengisi tab awal pada Google Sheets Anda. Anda dapat langsung menggunakan profil contoh SD Negeri 2 Padasuka (NPSN: 20205370) beserta 7 contoh rincian BOSP Reguler, atau memulai dengan kertas kerja kosong.
-              </p>
-            </div>
-          </div>
-
-          {sheetError && (
-            <div className="px-4 py-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg">
-              {sheetError}
-            </div>
-          )}
-
-          <div className="space-y-3">
-            <button
-              type="button"
-              disabled={settingUp}
-              onClick={async () => {
-                setSettingUp(true);
-                await initializeSchool(true);
-                setSettingUp(false);
-              }}
-              className="w-full px-5 py-3 text-left bg-blue-900 text-white rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors"
-            >
-              <div className="text-xs font-semibold">
-                {settingUp
-                  ? 'Menulis Data Awal ke Google Sheets...'
-                  : 'Gunakan Template SD Negeri 2 Padasuka TA 2027 (Disarankan)'}
-              </div>
-              <div className="text-[11px] text-blue-100 mt-0.5">
-                Menulis profil sekolah, pagu Rp 144.000.000 (Tahap 1 & 2), dan 7 contoh rincian aktif ke spreadsheet.
-              </div>
-            </button>
-
-            <button
-              type="button"
-              disabled={settingUp}
-              onClick={async () => {
-                setSettingUp(true);
-                await initializeSchool(false);
-                setSettingUp(false);
-              }}
-              className="w-full px-5 py-3 text-left bg-white text-slate-900 border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors"
-            >
-              <div className="text-xs font-semibold">Mulai dengan Kertas Kerja Kosong</div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                Menyiapkan profil sekolah standar tanpa rincian belanja awal.
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={disconnectSpreadsheet}
-              className="w-full px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
-            >
-              Pilih Spreadsheet Lain
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (loadingData || !school) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="w-full max-w-2xl space-y-3">
           <div className="text-xs font-medium text-slate-500 text-center pb-2">
-            Memuat data dari Google Sheets...
+            Memuat kertas kerja RKAS 2027...
           </div>
           <div className="h-10 bg-slate-200 rounded animate-pulse" />
           <div className="h-24 bg-slate-200 rounded animate-pulse" />
@@ -570,7 +234,6 @@ export default function App() {
   }
 
   const effectiveRole: UserRole = activeRoleView;
-
   const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Kertas Kerja RKAS';
 
   return (
@@ -639,103 +302,76 @@ export default function App() {
           })}
         </nav>
 
-        {/* Connected Sheet + Role Selector */}
+        {/* Storage & Role Selector */}
         <div className="p-4 border-t border-slate-200 space-y-3 bg-slate-50/70">
-          {/* Google Sheets Database Info */}
-          <div className="p-2.5 bg-white border border-slate-200 rounded-lg space-y-1.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
-              <Sheet className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{spreadsheetTitle || 'Google Sheets'}</span>
+          <div className="p-2.5 bg-white border border-slate-200 rounded-lg space-y-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800">
+              {gasConfig?.webAppUrl ? (
+                <>
+                  <Sheet className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <span className="truncate text-emerald-800">
+                    {gasConfig.sheetTitle || 'Google Sheets'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Database className="w-3.5 h-3.5 text-blue-900 shrink-0" />
+                  <span className="truncate">Penyimpanan Lokal</span>
+                </>
+              )}
             </div>
+
             <div className="flex items-center gap-2 text-[11px]">
-              {spreadsheetUrl && (
+              <button
+                type="button"
+                onClick={() => setSheetsModalOpen(true)}
+                className="inline-flex items-center gap-1 text-blue-900 hover:underline font-medium"
+              >
+                <Sheet className="w-3 h-3" />
+                <span>
+                  {gasConfig?.webAppUrl ? 'Sinkron Sheets' : 'Hubungkan Sheets'}
+                </span>
+              </button>
+              {gasConfig?.sheetUrl && (
                 <a
-                  href={spreadsheetUrl}
+                  href={gasConfig.sheetUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-blue-900 hover:underline font-medium"
+                  className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 font-medium ml-auto"
                 >
                   <ExternalLink className="w-3 h-3" />
                   <span>Buka</span>
                 </a>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setPendingConfirm({
-                    title: 'Muat ulang dari Google Sheets?',
-                    description:
-                      'Data yang belum tersimpan akan digantikan dengan isi terbaru dari spreadsheet Anda.',
-                    confirmLabel: 'Muat Ulang',
-                    onConfirm: async () => {
-                      await reloadFromSpreadsheet();
-                    },
-                  });
-                }}
-                className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 font-medium"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>Muat Ulang</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPendingConfirm({
-                    title: 'Ganti file Google Sheets?',
-                    description:
-                      'Koneksi ke spreadsheet saat ini akan dilepas dari aplikasi. File Google Sheets Anda tetap aman dan tidak akan dihapus.',
-                    confirmLabel: 'Ganti Sheet',
-                    onConfirm: () => {
-                      disconnectSpreadsheet();
-                    },
-                  });
-                }}
-                className="text-slate-500 hover:text-red-700 font-medium ml-auto"
-              >
-                Ganti
-              </button>
             </div>
           </div>
 
           <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Peran Aktif Kertas Kerja
-              </label>
-              <select
-                value={effectiveRole}
-                onChange={(e) => setActiveRoleView(e.target.value as UserRole)}
-                className="w-full h-8 px-2.5 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800"
-              >
-                <option value="bendahara">Bendahara Sekolah (Admin)</option>
-                <option value="kepsek">Kepala Sekolah (Approver)</option>
-                <option value="pengawas">Pengawas Bina (Verifikator)</option>
-              </select>
-            </div>
-
-          <div className="text-[11px] text-slate-500 space-y-0.5">
-            <div className="font-medium text-slate-800 truncate">
-              {userProfile?.displayName || sessionUser.displayName}
-            </div>
-            <div className="truncate">{sessionUser.email}</div>
-            {savingState !== 'idle' && (
-              <div className="text-slate-500 pt-0.5">
-                {savingState === 'saving'
-                  ? 'Menyimpan ke Google Sheets...'
-                  : savingState === 'saved'
-                  ? 'Tersimpan ke Google Sheets'
-                  : 'Gagal menyimpan'}
-              </div>
-            )}
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              Peran Aktif Kertas Kerja
+            </label>
+            <select
+              value={effectiveRole}
+              onChange={(e) => setActiveRoleView(e.target.value as UserRole)}
+              className="w-full h-8 px-2.5 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800"
+            >
+              <option value="bendahara">Bendahara Sekolah (Admin)</option>
+              <option value="kepsek">Kepala Sekolah (Approver)</option>
+              <option value="pengawas">Pengawas Bina (Verifikator)</option>
+            </select>
           </div>
 
-          <button
-            type="button"
-            onClick={signOutAccount}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Keluar Akun</span>
-          </button>
+          {savingState !== 'idle' && (
+            <div className="text-[11px] text-slate-500">
+              {savingState === 'saving'
+                ? 'Menyimpan data...'
+                : savingState === 'saved'
+                ? gasConfig?.webAppUrl
+                  ? 'Tersimpan lokal (siap sinkron)'
+                  : 'Tersimpan otomatis di browser'
+                : 'Gagal menyimpan'}
+            </div>
+          )}
         </div>
       </aside>
 
@@ -792,7 +428,7 @@ export default function App() {
                 }`}
               >
                 {saveFeedback.ok && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
-                <span>{saveFeedback.ok ? 'Tersimpan ke Google Sheets' : saveFeedback.text}</span>
+                <span>{saveFeedback.ok ? 'Tersimpan' : saveFeedback.text}</span>
               </span>
             )}
 
@@ -801,7 +437,11 @@ export default function App() {
                 type="button"
                 disabled={manualSaving || savingState === 'saving'}
                 onClick={handleManualSave}
-                title="Simpan seluruh perubahan data ke Google Sheets"
+                title={
+                  gasConfig?.webAppUrl
+                    ? 'Simpan ke browser dan kirim ke Google Sheets'
+                    : 'Simpan seluruh perubahan data'
+                }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
               >
                 <Save className="w-3.5 h-3.5" />
@@ -845,15 +485,15 @@ export default function App() {
         </header>
 
         {/* Inline Error Banner */}
-        {sheetError && (
+        {storageError && (
           <div className="no-print px-6 py-2 bg-red-50 border-b border-red-200 flex items-center justify-between gap-4 text-xs text-red-800">
-            <span>{sheetError}</span>
+            <span>{storageError}</span>
             <button
               type="button"
-              onClick={reloadFromSpreadsheet}
+              onClick={handleManualSave}
               className="font-semibold underline whitespace-nowrap shrink-0"
             >
-              Coba Muat Ulang
+              Coba Simpan Ulang
             </button>
           </div>
         )}
@@ -897,8 +537,8 @@ export default function App() {
                 const target = items.find((i) => i.id === itemId);
                 return new Promise<void>((resolve) => {
                   setPendingConfirm({
-                    title: 'Hapus rincian dari Google Sheets?',
-                    description: `Baris "${target?.nama_barang || itemId}" akan dihapus dari tab budget_items di spreadsheet Anda.`,
+                    title: 'Hapus rincian anggaran?',
+                    description: `Baris "${target?.nama_barang || itemId}" akan dihapus dari Kertas Kerja RKAS.`,
                     confirmLabel: 'Hapus Baris',
                     danger: true,
                     onConfirm: async () => {
@@ -918,8 +558,8 @@ export default function App() {
                 return new Promise<void>((resolve) => {
                   setPendingConfirm({
                     title: 'Konfirmasi pembaruan massal Kertas Kerja',
-                    description: `Tindakan ini akan ${label} pada tab budget_items di Google Sheets (${items.length} baris terdampak). Lanjutkan?`,
-                    confirmLabel: 'Ya, Perbarui Sheet',
+                    description: `Tindakan ini akan ${label} (${items.length} baris terdampak). Lanjutkan?`,
+                    confirmLabel: 'Ya, Perbarui',
                     danger: mode === 'CLEAR_ALL',
                     onConfirm: async () => {
                       await resetWorksheet(mode);
@@ -933,7 +573,7 @@ export default function App() {
               onDuplicateItems={duplicateBudgetItems}
               onEditItemAndKegiatan={editItemAndKegiatan}
               onReassignKegiatanGroup={reassignKegiatanGroup}
-              onSaveToSheets={handleManualSave}
+              onSaveToSheets={handleSaveFromWorksheet}
               savingToSheets={manualSaving || savingState === 'saving'}
               hasUnsavedChanges={hasUnsavedChanges}
             />
@@ -963,7 +603,7 @@ export default function App() {
                   setPendingConfirm({
                     title: 'Hapus seluruh data Rapor Pendidikan?',
                     description:
-                      'Tab rapor_pbd_meta dan rapor_pbd_rows pada Google Sheets akan dikosongkan. Tindakan ini tidak dapat dibatalkan.',
+                      'Seluruh data rekomendasi, RKJP, dan RKT pada penyimpanan lokal akan dikosongkan. Tindakan ini tidak dapat dibatalkan.',
                     confirmLabel: 'Hapus Data',
                     danger: true,
                     onConfirm: async () => {
@@ -1102,6 +742,16 @@ export default function App() {
             true
           );
         }}
+      />
+
+      <SheetsSyncModal
+        open={sheetsModalOpen}
+        onClose={() => setSheetsModalOpen(false)}
+        gasConfig={gasConfig}
+        onConnect={connectGasSheet}
+        onDisconnect={disconnectGasSheet}
+        onPushAll={pushAllToGasSheet}
+        onPullAll={pullAllFromGasSheet}
       />
 
       <ConfirmDialog
