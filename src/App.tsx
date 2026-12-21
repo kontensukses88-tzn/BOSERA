@@ -101,6 +101,7 @@ export default function App() {
     saveAllNow,
     setBudgetItemsDirectly,
     addBudgetItem,
+    addBudgetItemsBatch,
     updateBudgetItem,
     deleteBudgetItem,
     resetWorksheet,
@@ -738,6 +739,7 @@ export default function App() {
         kegiatanList={mergedKegiatanList}
         initialPreset={addPreset}
         onConfirmAdd={addBudgetItem}
+        onConfirmAddBatch={addBudgetItemsBatch}
       />
 
       <QuickDistributePopover

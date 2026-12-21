@@ -707,6 +707,65 @@ export function useRkasStore() {
     [setBudgetItemsDirectly]
   );
 
+  const addBudgetItemsBatch = useCallback(
+    async (
+      kegiatan: RefKegiatan,
+      entries: Array<{
+        barang: RefRekeningBarang;
+        uraianCustom: string;
+        overrideHarga?: number;
+      }>,
+      sumberDana: string
+    ) => {
+      const currentSchool = latestSchoolRef.current;
+      if (!currentSchool || entries.length === 0) return;
+      const now = Date.now();
+      const newItems: BudgetItem[] = entries.map((entry, idx) => {
+        const { barang, uraianCustom, overrideHarga } = entry;
+        const itemId = sanitizeId(
+          `item_${now}_${idx}_${Math.random().toString(36).slice(2, 7)}`
+        );
+        const harga =
+          overrideHarga !== undefined && overrideHarga >= 0
+            ? overrideHarga
+            : barang.harga_satuan;
+
+        return recalcBudgetItem({
+          id: itemId,
+          schoolId: currentSchool.id,
+          ownerUid: currentSchool.ownerUid || DEFAULT_OWNER_UID,
+          kegiatan_id: kegiatan.id.slice(0, 64),
+          kode_program_snp: kegiatan.kode_program_snp.slice(0, 16),
+          nama_snp: kegiatan.nama_snp.slice(0, 200),
+          kode_komponen: kegiatan.kode_komponen.slice(0, 16),
+          nama_komponen: kegiatan.nama_komponen.slice(0, 200),
+          kode_kegiatan: kegiatan.kode_kegiatan.slice(0, 20),
+          kode_penggunaan: kegiatan.kode_penggunaan.slice(0, 16),
+          uraian_kegiatan: kegiatan.uraian_kegiatan.slice(0, 350),
+          kode_rekening: barang.kode_rekening.slice(0, 40),
+          nama_rekening_induk: barang.nama_rekening_induk.slice(0, 200),
+          kode_anggaran: `${kegiatan.kode_kegiatan} - ${barang.kode_rekening}`.slice(0, 80),
+          barang_id: barang.id_barang.slice(0, 64),
+          kategori: barang.kategori,
+          nama_barang: barang.nama_barang.slice(0, 300),
+          uraian_custom: (uraianCustom || '').slice(0, 300),
+          satuan_default: barang.satuan_default.slice(0, 60),
+          harga_satuan: harga,
+          sumber_dana: (sumberDana || currentSchool.sumber_dana).slice(0, 80),
+          months: createEmptyMonths(barang.satuan_default.slice(0, 60), harga),
+          total_tahap_1: 0,
+          total_tahap_2: 0,
+          total_tahunan: 0,
+          catatan_revisi: '',
+          status_revisi: 'none',
+        });
+      });
+
+      await setBudgetItemsDirectly([...latestItemsRef.current, ...newItems]);
+    },
+    [setBudgetItemsDirectly]
+  );
+
   const updateBudgetItem = useCallback(
     (itemId: string, updater: (prev: BudgetItem) => BudgetItem, immediate = false) => {
       const currentList = latestItemsRef.current;
@@ -2000,6 +2059,7 @@ export function useRkasStore() {
     saveAllNow,
     setBudgetItemsDirectly,
     addBudgetItem,
+    addBudgetItemsBatch,
     updateBudgetItem,
     deleteBudgetItem,
     resetWorksheet,
