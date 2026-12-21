@@ -1193,10 +1193,10 @@ export function ArkasCopyAssistantView({
                                   return (
                                     <div
                                       key={monthNum}
-                                      className="border border-dashed border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50/70 flex flex-col justify-between min-h-[60px]"
+                                      className="border border-dashed border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50/70 opacity-75 flex flex-col justify-between min-h-[60px]"
                                     >
                                       <div className="flex items-center justify-between">
-                                        <span className="text-[11px] font-semibold text-slate-400">
+                                        <span className="text-[11px] font-medium text-slate-400">
                                           {shortLabel}
                                         </span>
                                         <span className="text-[10px] text-slate-300">–</span>
@@ -1211,10 +1211,22 @@ export function ArkasCopyAssistantView({
                                 const volKey = `vol_${selectedItem.id}_${m.bulan}`;
                                 const satKey = `sat_${selectedItem.id}_${m.bulan}`;
                                 const costKey = `cost_${selectedItem.id}_${m.bulan}`;
-                                const accentBorder =
-                                  group.tahap === 1 ? 'border-blue-300' : 'border-emerald-300';
+                                const cardHighlight =
+                                  group.tahap === 1
+                                    ? 'border-2 border-blue-600 bg-blue-50 shadow-sm ring-1 ring-blue-200/80'
+                                    : 'border-2 border-emerald-600 bg-emerald-50 shadow-sm ring-1 ring-emerald-200/80';
+                                const dotTone =
+                                  group.tahap === 1 ? 'bg-blue-600' : 'bg-emerald-600';
                                 const headerTone =
                                   group.tahap === 1 ? 'text-blue-950' : 'text-emerald-950';
+                                const badgeTone =
+                                  group.tahap === 1
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-emerald-600 text-white';
+                                const innerBtnIdle =
+                                  group.tahap === 1
+                                    ? 'border-blue-200 bg-white hover:border-blue-500 text-slate-900'
+                                    : 'border-emerald-200 bg-white hover:border-emerald-500 text-slate-900';
                                 const shortRp =
                                   m.jumlahRp >= 1000000
                                     ? `${(m.jumlahRp / 1000000).toFixed(1)}jt`
@@ -1223,14 +1235,15 @@ export function ArkasCopyAssistantView({
                                 return (
                                   <div
                                     key={monthNum}
-                                    className={`border ${accentBorder} rounded-lg p-1.5 bg-white space-y-1`}
+                                    className={`${cardHighlight} rounded-lg p-1.5 space-y-1 transition-colors`}
                                     title={`${m.namaBulan}: ${formatRupiah(m.jumlahRp)}`}
                                   >
                                     <div className="flex items-center justify-between gap-1 px-0.5">
-                                      <span className={`text-[11px] font-bold ${headerTone}`}>
-                                        {shortLabel}
+                                      <span className={`inline-flex items-center gap-1 text-[11px] font-extrabold ${headerTone}`}>
+                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotTone}`} />
+                                        <span>{shortLabel}</span>
                                       </span>
-                                      <span className="text-[10px] font-semibold text-slate-600 tabular-nums truncate">
+                                      <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded tabular-nums whitespace-nowrap ${badgeTone}`}>
                                         {shortRp}
                                       </span>
                                     </div>
@@ -1248,8 +1261,8 @@ export function ArkasCopyAssistantView({
                                         }
                                         className={`col-span-5 px-1 py-1 rounded border text-center transition ${
                                           lastCopied?.key === volKey
-                                            ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                                            : 'border-slate-200 bg-slate-100/90 hover:bg-white hover:border-blue-400 text-slate-900'
+                                            ? 'border-emerald-600 bg-emerald-100 text-emerald-900'
+                                            : innerBtnIdle
                                         }`}
                                         title={
                                           m.volFormula
@@ -1272,8 +1285,8 @@ export function ArkasCopyAssistantView({
                                         }
                                         className={`col-span-7 px-1 py-1 rounded border text-center transition min-w-0 ${
                                           lastCopied?.key === satKey
-                                            ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                                            : 'border-slate-200 bg-slate-100/90 hover:bg-white hover:border-blue-400 text-slate-900'
+                                            ? 'border-emerald-600 bg-emerald-100 text-emerald-900'
+                                            : innerBtnIdle
                                         }`}
                                         title={`Klik untuk salin Satuan ${m.namaBulan}: ${m.satuan}`}
                                       >

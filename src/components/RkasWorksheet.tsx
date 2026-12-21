@@ -780,7 +780,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   return (
     <div className="flex flex-col flex-1 min-h-0">
       {/* Toolbar */}
-      <div className="px-4 py-1.5 bg-white border-b border-slate-200 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 shrink-0">
+      <div className="relative z-50 px-4 py-1.5 bg-white border-b border-slate-200 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 min-w-0">
           <div className="relative flex items-center gap-1 shrink-0">
             <div className="relative">
@@ -895,10 +895,16 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                 </button>
 
                 {resetMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 text-xs">
-                    <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500 border-b border-slate-100">
-                      Reset / Hapus Kertas Kerja
-                    </div>
+                  <>
+                    <div
+                      className="fixed inset-0 z-50"
+                      onClick={() => setResetMenuOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-xl z-[60] py-1.5 text-xs">
+                      <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500 border-b border-slate-100">
+                        Reset / Hapus Kertas Kerja
+                      </div>
                     <button
                       type="button"
                       disabled={items.length === 0}
@@ -940,7 +946,8 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                         Reset isi kertas kerja ke 7 contoh rincian SDN 2 Padasuka
                       </div>
                     </button>
-                  </div>
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -1172,7 +1179,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
         </div>
       ) : (
         /* Horizontal & Vertical Scrollable RBK Matrix with Sticky Frozen Header & Left Columns */
-        <div className="flex-1 min-h-[260px] overflow-auto rkas-scroll bg-white relative">
+        <div className="flex-1 min-h-[260px] overflow-auto rkas-scroll bg-white relative z-0">
           <table
             className="border-collapse table-fixed text-xs"
             style={{ width: `${tableWidthPx}px` }}
