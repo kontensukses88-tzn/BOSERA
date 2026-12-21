@@ -15,7 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { DokumenId, DokumenPelaporanSettings, TimBosMember } from '../types/dokumen';
-import { BudgetItem, SchoolProfile } from '../types/rkas';
+import { BudgetItem, HonorEntry, SchoolProfile } from '../types/rkas';
 import { dbGet, dbSet } from '../services/localDb';
 import {
   computeDokumenAggregates,
@@ -31,14 +31,20 @@ import {
   DocSkTimBos,
   DocSuratEdaran,
 } from './dokumen/DokumenPages';
+import {
+  DocAnalisisBuku,
+  DocAnalisisHonor,
+  DocAnalisisPemeliharaan,
+} from './dokumen/DokumenAnalisisPages';
 
 interface DokumenPelaporanViewProps {
   school: SchoolProfile;
   items: BudgetItem[];
+  honorEntries?: HonorEntry[];
 }
 
 const DOC_TABS: Array<{ id: DokumenId; label: string; meta: string; orientation: string }> = [
-  { id: 'all', label: 'Semua Dokumen', meta: '12 hal.', orientation: 'A4 Campuran' },
+  { id: 'all', label: 'Semua Dokumen', meta: '15 hal.', orientation: 'A4 Campuran' },
   { id: 'data_bos', label: '1. Data Dana BOS', meta: '1 hal.', orientation: 'Portrait' },
   { id: 'surat_edaran', label: '2. Surat Edaran', meta: '2 hal.', orientation: 'Portrait' },
   { id: 'pengesahan', label: '3. Lembar Pengesahan', meta: '1 hal.', orientation: 'Landscape' },
@@ -46,11 +52,15 @@ const DOC_TABS: Array<{ id: DokumenId; label: string; meta: string; orientation:
   { id: 'berita_acara', label: '5. Berita Acara', meta: '2 hal.', orientation: 'Portrait' },
   { id: 'daftar_tim', label: '6. Daftar Tim', meta: '1 hal.', orientation: 'Portrait' },
   { id: 'sk_tim', label: '7. SK Tim BOS', meta: '4 hal.', orientation: 'Portrait' },
+  { id: 'analisis_honor', label: '8. Analisis Honor', meta: '1 hal.', orientation: 'Portrait' },
+  { id: 'analisis_buku', label: '9. Analisis Buku', meta: '1 hal.', orientation: 'Portrait' },
+  { id: 'analisis_pemeliharaan', label: '10. Analisis Pemeliharaan', meta: '1 hal.', orientation: 'Portrait' },
 ];
 
 export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
   school,
   items,
+  honorEntries = [],
 }) => {
   const [activeDoc, setActiveDoc] = useState<DokumenId>('data_bos');
   const [settings, setSettings] = useState<DokumenPelaporanSettings>(() =>
@@ -378,7 +388,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
             >
               <Printer className="w-3.5 h-3.5" />
               <span>
-                {activeDoc === 'all' ? 'Cetak / PDF (12 Hal.)' : 'Cetak / Simpan PDF'}
+                {activeDoc === 'all' ? 'Cetak / PDF (15 Hal.)' : 'Cetak / Simpan PDF'}
               </span>
             </button>
           </div>
@@ -901,6 +911,31 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
           )}
           {(activeDoc === 'all' || activeDoc === 'sk_tim') && (
             <DocSkTimBos school={school} settings={settings} agg={agg} />
+          )}
+          {(activeDoc === 'all' || activeDoc === 'analisis_honor') && (
+            <DocAnalisisHonor
+              school={school}
+              settings={settings}
+              agg={agg}
+              items={items}
+              honorEntries={honorEntries}
+            />
+          )}
+          {(activeDoc === 'all' || activeDoc === 'analisis_buku') && (
+            <DocAnalisisBuku
+              school={school}
+              settings={settings}
+              agg={agg}
+              items={items}
+            />
+          )}
+          {(activeDoc === 'all' || activeDoc === 'analisis_pemeliharaan') && (
+            <DocAnalisisPemeliharaan
+              school={school}
+              settings={settings}
+              agg={agg}
+              items={items}
+            />
           )}
         </div>
       </div>

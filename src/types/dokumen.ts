@@ -6,7 +6,10 @@ export type DokumenId =
   | 'cover'
   | 'berita_acara'
   | 'daftar_tim'
-  | 'sk_tim';
+  | 'sk_tim'
+  | 'analisis_honor'
+  | 'analisis_buku'
+  | 'analisis_pemeliharaan';
 
 export interface TimBosMember {
   id: string;

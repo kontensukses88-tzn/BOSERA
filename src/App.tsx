@@ -709,7 +709,11 @@ export default function App() {
           )}
 
           {activeTab === 'dokumen' && (
-            <DokumenPelaporanView school={school} items={items} />
+            <DokumenPelaporanView
+              school={school}
+              items={items}
+              honorEntries={honorEntries}
+            />
           )}
 
           {activeTab === 'arkas' && (
