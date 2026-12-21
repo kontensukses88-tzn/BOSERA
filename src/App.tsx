@@ -9,6 +9,7 @@ import {
   Database,
   ExternalLink,
   FileSpreadsheet,
+  FileText,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -23,6 +24,7 @@ import {
 import { AddItemModal } from './components/AddItemModal';
 import { AddItemPreset, AnalisisBelanjaView } from './components/AnalisisBelanjaView';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { DokumenPelaporanView } from './components/DokumenPelaporanView';
 import { PaguControlBar } from './components/PaguControlBar';
 import { PrintRbkView } from './components/PrintRbkView';
 import { ProfilPaguView } from './components/ProfilPaguView';
@@ -48,6 +50,7 @@ type NavTab =
   | 'referensi'
   | 'profil'
   | 'print'
+  | 'dokumen'
   | 'arkas';
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Table2 }> = [
@@ -58,6 +61,7 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Table2 }> = [
   { id: 'referensi', label: 'Master Referensi', icon: BookOpen },
   { id: 'profil', label: 'Profil & Pagu', icon: Building2 },
   { id: 'print', label: 'Cetak & Ekspor RBK', icon: Printer },
+  { id: 'dokumen', label: 'Dokumen Pelaporan', icon: FileText },
   { id: 'arkas', label: 'Input ARKAS', icon: ClipboardCopy },
 ];
 
@@ -701,6 +705,10 @@ export default function App() {
               role={effectiveRole}
               onUpdateSchool={updateSchoolProfile}
             />
+          )}
+
+          {activeTab === 'dokumen' && (
+            <DokumenPelaporanView school={school} items={items} />
           )}
 
           {activeTab === 'arkas' && (
