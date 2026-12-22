@@ -4,6 +4,7 @@ import {
   MonthlyItemDetailRow,
   MonthsMap,
   RecapByJenisBelanja,
+  RecapByKegiatan,
   RecapByKodeAnggaran,
   RecapBySnp,
   RecapMonthlyRow,
@@ -167,6 +168,43 @@ export function computeRecapBySnp(items: BudgetItem[], totalPagu: number): Recap
   }
   return Array.from(map.values())
     .sort((a, b) => a.kode_program_snp.localeCompare(b.kode_program_snp))
+    .map((row) => ({
+      ...row,
+      persen_pagu: totalPagu > 0 ? (row.total / totalPagu) * 100 : 0,
+    }));
+}
+
+export function computeRecapByKegiatan(
+  items: BudgetItem[],
+  totalPagu: number
+): RecapByKegiatan[] {
+  const map = new Map<string, RecapByKegiatan>();
+  for (const item of items) {
+    const key = item.kode_kegiatan || '-';
+    const existing = map.get(key);
+    if (existing) {
+      existing.item_count += 1;
+      existing.tahap_1 += item.total_tahap_1;
+      existing.tahap_2 += item.total_tahap_2;
+      existing.total += item.total_tahunan;
+    } else {
+      map.set(key, {
+        kode_program_snp: item.kode_program_snp || '',
+        nama_snp: item.nama_snp || '',
+        kode_komponen: item.kode_komponen || '',
+        nama_komponen: item.nama_komponen || '',
+        kode_kegiatan: key,
+        uraian_kegiatan: item.uraian_kegiatan || '-',
+        item_count: 1,
+        tahap_1: item.total_tahap_1,
+        tahap_2: item.total_tahap_2,
+        total: item.total_tahunan,
+        persen_pagu: 0,
+      });
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => a.kode_kegiatan.localeCompare(b.kode_kegiatan))
     .map((row) => ({
       ...row,
       persen_pagu: totalPagu > 0 ? (row.total / totalPagu) * 100 : 0,

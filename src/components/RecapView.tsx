@@ -4,6 +4,7 @@ import {
   Calendar,
   CheckCircle2,
   FileSpreadsheet,
+  Search,
 } from 'lucide-react';
 import { BudgetItem, SchoolProfile } from '../types/rkas';
 import {
@@ -13,6 +14,7 @@ import {
   computeMonthlyRecap,
   computeMonthlyRecapBySnp,
   computeRecapByJenisBelanja,
+  computeRecapByKegiatan,
   computeRecapByKodeAnggaran,
   computeRecapBySnp,
   formatNumber,
@@ -26,8 +28,9 @@ interface RecapViewProps {
   activeSumberDana: string;
 }
 
-type RecapMainTab = 'ALL' | 'MONTHLY' | 'DIMENSION';
+type RecapMainTab = 'ALL' | 'MONTHLY' | 'KEGIATAN' | 'DIMENSION';
 type MonthlySubTab = 'SUMMARY' | 'SNP_MATRIX' | 'MONTH_DETAIL';
+type KegiatanViewMode = 'HIERARCHY' | 'FLAT';
 
 export const RecapView: React.FC<RecapViewProps> = ({
   school,
@@ -38,6 +41,8 @@ export const RecapView: React.FC<RecapViewProps> = ({
   const [monthlySubTab, setMonthlySubTab] = useState<MonthlySubTab>('SUMMARY');
   const [selectedMonth, setSelectedMonth] = useState<number>(1);
   const [exportingMonthly, setExportingMonthly] = useState(false);
+  const [kegiatanViewMode, setKegiatanViewMode] = useState<KegiatanViewMode>('HIERARCHY');
+  const [kegiatanSearch, setKegiatanSearch] = useState<string>('');
 
   const scopedItems = useMemo(
     () =>
@@ -78,6 +83,113 @@ export const RecapView: React.FC<RecapViewProps> = ({
   const byKodeAnggaran = useMemo(
     () => computeRecapByKodeAnggaran(scopedItems),
     [scopedItems]
+  );
+  const byKegiatan = useMemo(
+    () => computeRecapByKegiatan(scopedItems, totalPagu),
+    [scopedItems, totalPagu]
+  );
+  const filteredKegiatan = useMemo(() => {
+    const q = kegiatanSearch.trim().toLowerCase();
+    if (!q) return byKegiatan;
+    return byKegiatan.filter(
+      (r) =>
+        r.kode_kegiatan.toLowerCase().includes(q) ||
+        r.uraian_kegiatan.toLowerCase().includes(q) ||
+        r.kode_komponen.toLowerCase().includes(q) ||
+        r.nama_komponen.toLowerCase().includes(q) ||
+        r.kode_program_snp.toLowerCase().includes(q) ||
+        r.nama_snp.toLowerCase().includes(q)
+    );
+  }, [byKegiatan, kegiatanSearch]);
+
+  const kegiatanHierarchy = useMemo(() => {
+    const progMap = new Map<
+      string,
+      {
+        kode_program_snp: string;
+        nama_snp: string;
+        item_count: number;
+        tahap_1: number;
+        tahap_2: number;
+        total: number;
+        komponenMap: Map<
+          string,
+          {
+            kode_komponen: string;
+            nama_komponen: string;
+            item_count: number;
+            tahap_1: number;
+            tahap_2: number;
+            total: number;
+            rows: typeof filteredKegiatan;
+          }
+        >;
+      }
+    >();
+
+    for (const r of filteredKegiatan) {
+      const pKey = r.kode_program_snp || '-';
+      let p = progMap.get(pKey);
+      if (!p) {
+        p = {
+          kode_program_snp: pKey,
+          nama_snp: r.nama_snp || '-',
+          item_count: 0,
+          tahap_1: 0,
+          tahap_2: 0,
+          total: 0,
+          komponenMap: new Map(),
+        };
+        progMap.set(pKey, p);
+      }
+      p.item_count += r.item_count;
+      p.tahap_1 += r.tahap_1;
+      p.tahap_2 += r.tahap_2;
+      p.total += r.total;
+
+      const kKey = r.kode_komponen || '-';
+      let k = p.komponenMap.get(kKey);
+      if (!k) {
+        k = {
+          kode_komponen: kKey,
+          nama_komponen: r.nama_komponen || '-',
+          item_count: 0,
+          tahap_1: 0,
+          tahap_2: 0,
+          total: 0,
+          rows: [],
+        };
+        p.komponenMap.set(kKey, k);
+      }
+      k.item_count += r.item_count;
+      k.tahap_1 += r.tahap_1;
+      k.tahap_2 += r.tahap_2;
+      k.total += r.total;
+      k.rows.push(r);
+    }
+
+    return Array.from(progMap.values())
+      .sort((a, b) => a.kode_program_snp.localeCompare(b.kode_program_snp))
+      .map((p) => ({
+        ...p,
+        komponens: Array.from(p.komponenMap.values()).sort((a, b) =>
+          a.kode_komponen.localeCompare(b.kode_komponen)
+        ),
+      }));
+  }, [filteredKegiatan]);
+
+  const kegiatanTotals = useMemo(
+    () => ({
+      item_count: filteredKegiatan.reduce((a, b) => a + b.item_count, 0),
+      tahap_1: filteredKegiatan.reduce((a, b) => a + b.tahap_1, 0),
+      tahap_2: filteredKegiatan.reduce((a, b) => a + b.tahap_2, 0),
+      total: filteredKegiatan.reduce((a, b) => a + b.total, 0),
+      persen_pagu:
+        totalPagu > 0
+          ? (filteredKegiatan.reduce((a, b) => a + b.total, 0) / totalPagu) * 100
+          : 0,
+    }),
+    [filteredKegiatan, totalPagu]
   );
 
   const monthlyRows = useMemo(
@@ -126,6 +238,7 @@ export const RecapView: React.FC<RecapViewProps> = ({
   };
 
   const showMonthly = mainTab === 'ALL' || mainTab === 'MONTHLY';
+  const showKegiatan = mainTab === 'ALL' || mainTab === 'KEGIATAN';
   const showDimension = mainTab === 'ALL' || mainTab === 'DIMENSION';
 
   return (
@@ -137,15 +250,16 @@ export const RecapView: React.FC<RecapViewProps> = ({
             Rekapitulasi & Rekap Bulanan RKAS
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Ringkasan rencana penarikan dana per bulan (Januari–Desember), Standar Nasional Pendidikan (SNP), Jenis Belanja, dan Kode Anggaran.
+            Ringkasan rencana penarikan dana per bulan (Januari–Desember), Standar Nasional Pendidikan (SNP), Kode Program Kegiatan, Jenis Belanja, dan Kode Anggaran.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
             {([
               { id: 'ALL', label: 'Semua Rekap' },
               { id: 'MONTHLY', label: 'Rekap Bulanan' },
+              { id: 'KEGIATAN', label: 'Per Kode Kegiatan' },
               { id: 'DIMENSION', label: 'Jenis, SNP & Kode' },
             ] as const).map((tab) => (
               <button
@@ -671,6 +785,232 @@ export const RecapView: React.FC<RecapViewProps> = ({
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* SECTION: REKAPITULASI PER KODE PROGRAM KEGIATAN */}
+      {showKegiatan && (
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Rekapitulasi per Kode Program Kegiatan
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {filteredKegiatan.length} kode kegiatan aktif · {kegiatanTotals.item_count} item rincian belanja
+                {activeSumberDana !== 'ALL' ? ` · ${activeSumberDana}` : ''}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={kegiatanSearch}
+                  onChange={(e) => setKegiatanSearch(e.target.value)}
+                  placeholder="Cari kode / uraian kegiatan..."
+                  className="h-8 pl-8 pr-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder:text-slate-400 w-56 focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-blue-900"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                {([
+                  { id: 'HIERARCHY', label: 'Hierarki Program' },
+                  { id: 'FLAT', label: 'Daftar Kegiatan' },
+                ] as const).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setKegiatanViewMode(mode.id)}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      kegiatanViewMode === mode.id
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="px-4 py-2.5 text-left font-semibold whitespace-nowrap w-[124px]">
+                    Kode Kegiatan
+                  </th>
+                  <th className="px-4 py-2.5 text-left font-semibold">
+                    Uraian Program, Komponen & Kegiatan
+                  </th>
+                  <th className="px-3 py-2.5 text-center font-semibold w-[64px]">Item</th>
+                  <th className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
+                    Tahap 1 (Jan–Jun)
+                  </th>
+                  <th className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
+                    Tahap 2 (Jul–Des)
+                  </th>
+                  <th className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
+                    Total Tahunan
+                  </th>
+                  <th className="px-4 py-2.5 text-right font-semibold whitespace-nowrap w-[78px]">
+                    % Pagu
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {kegiatanViewMode === 'HIERARCHY' &&
+                  kegiatanHierarchy.map((prog) => {
+                    const progPct = totalPagu > 0 ? (prog.total / totalPagu) * 100 : 0;
+                    return (
+                      <React.Fragment key={prog.kode_program_snp}>
+                        <tr className="bg-blue-50/80 text-blue-950 font-semibold border-t border-blue-200">
+                          <td className="px-4 py-2 font-mono-num whitespace-nowrap">
+                            {prog.kode_program_snp}
+                          </td>
+                          <td className="px-4 py-2">{prog.nama_snp}</td>
+                          <td className="px-3 py-2 text-center font-mono-num">
+                            {prog.item_count}
+                          </td>
+                          <td className="px-4 py-2 text-right font-mono-num whitespace-nowrap">
+                            {formatRupiah(prog.tahap_1)}
+                          </td>
+                          <td className="px-4 py-2 text-right font-mono-num whitespace-nowrap">
+                            {formatRupiah(prog.tahap_2)}
+                          </td>
+                          <td className="px-4 py-2 text-right font-mono-num whitespace-nowrap">
+                            {formatRupiah(prog.total)}
+                          </td>
+                          <td className="px-4 py-2 text-right font-mono-num whitespace-nowrap">
+                            {progPct.toFixed(2)}%
+                          </td>
+                        </tr>
+                        {prog.komponens.map((komp) => {
+                          const kompPct = totalPagu > 0 ? (komp.total / totalPagu) * 100 : 0;
+                          return (
+                            <React.Fragment key={komp.kode_komponen}>
+                              <tr className="bg-slate-50/90 text-slate-800 font-medium">
+                                <td className="px-4 py-2 pl-6 font-mono-num whitespace-nowrap">
+                                  {komp.kode_komponen}
+                                </td>
+                                <td className="px-4 py-2 pl-6">{komp.nama_komponen}</td>
+                                <td className="px-3 py-2 text-center font-mono-num text-slate-600">
+                                  {komp.item_count}
+                                </td>
+                                <td className="px-4 py-2 text-right font-mono-num whitespace-nowrap">
+                                  {formatRupiah(komp.tahap_1)}
+                                </td>
+                                <td className="px-4 py-2 text-right font-mono-num whitespace-nowrap">
+                                  {formatRupiah(komp.tahap_2)}
+                                </td>
+                                <td className="px-4 py-2 text-right font-mono-num whitespace-nowrap">
+                                  {formatRupiah(komp.total)}
+                                </td>
+                                <td className="px-4 py-2 text-right font-mono-num whitespace-nowrap">
+                                  {kompPct.toFixed(2)}%
+                                </td>
+                              </tr>
+                              {komp.rows.map((row) => (
+                                <tr key={row.kode_kegiatan} className="hover:bg-slate-50">
+                                  <td className="px-4 py-2.5 pl-9 font-mono-num font-medium text-blue-900 whitespace-nowrap">
+                                    {row.kode_kegiatan}
+                                  </td>
+                                  <td className="px-4 py-2.5 pl-9 text-slate-900">
+                                    {row.uraian_kegiatan}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-center font-mono-num text-slate-600">
+                                    {row.item_count}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right font-mono-num text-slate-700 whitespace-nowrap">
+                                    {formatRupiah(row.tahap_1)}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right font-mono-num text-slate-700 whitespace-nowrap">
+                                    {formatRupiah(row.tahap_2)}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                                    {formatRupiah(row.total)}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right font-mono-num text-slate-700 whitespace-nowrap">
+                                    {row.persen_pagu.toFixed(2)}%
+                                  </td>
+                                </tr>
+                              ))}
+                            </React.Fragment>
+                          );
+                        })}
+                      </React.Fragment>
+                    );
+                  })}
+
+                {kegiatanViewMode === 'FLAT' &&
+                  filteredKegiatan.map((row) => (
+                    <tr key={row.kode_kegiatan} className="hover:bg-slate-50">
+                      <td className="px-4 py-2.5 font-mono-num font-semibold text-blue-900 whitespace-nowrap">
+                        {row.kode_kegiatan}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="font-medium text-slate-900">{row.uraian_kegiatan}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {row.kode_program_snp} {row.nama_snp} · {row.kode_komponen}{' '}
+                          {row.nama_komponen}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-center font-mono-num text-slate-600">
+                        {row.item_count}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono-num text-slate-700 whitespace-nowrap">
+                        {formatRupiah(row.tahap_1)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono-num text-slate-700 whitespace-nowrap">
+                        {formatRupiah(row.tahap_2)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                        {formatRupiah(row.total)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono-num text-slate-700 whitespace-nowrap">
+                        {row.persen_pagu.toFixed(2)}%
+                      </td>
+                    </tr>
+                  ))}
+
+                {filteredKegiatan.length > 0 && (
+                  <tr className="bg-slate-100 font-semibold text-slate-900 border-t border-slate-300">
+                    <td className="px-4 py-3" colSpan={2}>
+                      Total Keseluruhan Kode Program Kegiatan ({filteredKegiatan.length} kegiatan)
+                    </td>
+                    <td className="px-3 py-3 text-center font-mono-num">
+                      {kegiatanTotals.item_count}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono-num whitespace-nowrap">
+                      {formatRupiah(kegiatanTotals.tahap_1)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono-num whitespace-nowrap">
+                      {formatRupiah(kegiatanTotals.tahap_2)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono-num whitespace-nowrap">
+                      {formatRupiah(kegiatanTotals.total)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono-num whitespace-nowrap">
+                      {kegiatanTotals.persen_pagu.toFixed(2)}%
+                    </td>
+                  </tr>
+                )}
+
+                {filteredKegiatan.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
+                      {kegiatanSearch.trim()
+                        ? `Tidak ada kode program kegiatan yang cocok dengan "${kegiatanSearch.trim()}".`
+                        : 'Belum ada data rincian anggaran untuk direkapitulasi per kode program kegiatan.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

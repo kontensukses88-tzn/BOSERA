@@ -146,6 +146,20 @@ export interface RecapBySnp {
   persen_pagu: number;
 }
 
+export interface RecapByKegiatan {
+  kode_program_snp: string;
+  nama_snp: string;
+  kode_komponen: string;
+  nama_komponen: string;
+  kode_kegiatan: string;
+  uraian_kegiatan: string;
+  item_count: number;
+  tahap_1: number;
+  tahap_2: number;
+  total: number;
+  persen_pagu: number;
+}
+
 export interface RecapMonthlyRow {
   bulan: number;
   namaBulan: string;
