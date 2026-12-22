@@ -22,43 +22,83 @@ const getScaledLogoSize = (basePx: number, logoScale?: number, maxPx = 220): num
   return Math.min(maxPx, Math.round((basePx * pct) / 100));
 };
 
+const SignatureCell: React.FC<{
+  prefix?: string;
+  role: string;
+  name: string;
+  nip?: string;
+  pangkat?: string;
+  spaceClass?: string;
+  underline?: boolean;
+  nipSizeClass?: string;
+}> = ({
+  prefix,
+  role,
+  name,
+  nip,
+  pangkat,
+  spaceClass = 'h-[58px]',
+  underline = false,
+  nipSizeClass = 'text-[8.5pt]',
+}) => (
+  <div className="flex flex-col items-center text-center leading-snug">
+    <div className="h-[2.7em] flex flex-col justify-end w-full">
+      {prefix ? (
+        <div className="whitespace-nowrap">{prefix}</div>
+      ) : (
+        <div className="invisible select-none">-</div>
+      )}
+      <div className="whitespace-nowrap">{role}</div>
+    </div>
+    <div className={spaceClass} />
+    <div className={`font-bold whitespace-nowrap ${underline ? 'underline' : ''}`}>
+      {name || '........................'}
+    </div>
+    {pangkat && <div className={`${nipSizeClass} whitespace-nowrap`}>{pangkat}</div>}
+    <div className={`${nipSizeClass} whitespace-nowrap min-h-[1.3em]`}>
+      {nip !== undefined ? `NIP. ${nip || '-'}` : ''}
+    </div>
+  </div>
+);
+
 const KopSurat: React.FC<{
   school: SchoolProfile;
   settings: DokumenPelaporanSettings;
   showDisdik?: boolean;
-}> = ({ school, settings, showDisdik = false }) => (
-  <div className="mb-3">
-    <div className="flex items-center gap-3 pb-1.5">
-      <KabupatenLogo
-        customLogoUrl={settings.logoDataUrl}
-        sizePx={getScaledLogoSize(62, settings.logoScale, 140)}
-      />
-      <div className="flex-1 text-center leading-tight pr-8">
-        <div className="text-[12pt] font-medium tracking-wide uppercase text-black">
-          PEMERINTAH KABUPATEN {settings.kabupaten.toUpperCase()}
-        </div>
-        <div className="text-[14pt] font-bold uppercase tracking-wide text-black mt-0.5">
-          {school.nama_sekolah}
-        </div>
-        {showDisdik && (
-          <div className="text-[12pt] font-bold uppercase text-black">
-            DINAS PENDIDIKAN
+}> = ({ school, settings, showDisdik = false }) => {
+  const logoPx = getScaledLogoSize(62, settings.logoScale, 140);
+  return (
+    <div className="mb-3">
+      <div className="flex items-center gap-3 pb-1.5">
+        <KabupatenLogo customLogoUrl={settings.logoDataUrl} sizePx={logoPx} />
+        <div className="flex-1 text-center leading-tight min-w-0">
+          <div className="text-[12pt] font-medium tracking-wide uppercase text-black">
+            PEMERINTAH KABUPATEN {settings.kabupaten.toUpperCase()}
           </div>
-        )}
-        <div className="text-[7.5pt] text-black mt-0.5">
-          Alamat: {settings.alamatSekolah}
-        </div>
-        {settings.emailSekolah && (
-          <div className="text-[7.5pt] text-black">
-            Email: <span className="text-blue-700 underline">{settings.emailSekolah}</span>
+          <div className="text-[14pt] font-bold uppercase tracking-wide text-black mt-0.5">
+            {school.nama_sekolah}
           </div>
-        )}
+          {showDisdik && (
+            <div className="text-[12pt] font-bold uppercase text-black">
+              DINAS PENDIDIKAN
+            </div>
+          )}
+          <div className="text-[7.5pt] text-black mt-0.5">
+            Alamat: {settings.alamatSekolah}
+          </div>
+          {settings.emailSekolah && (
+            <div className="text-[7.5pt] text-black">
+              Email: <span className="text-blue-700 underline">{settings.emailSekolah}</span>
+            </div>
+          )}
+        </div>
+        <div className="shrink-0" style={{ width: logoPx }} aria-hidden="true" />
       </div>
+      <div className="border-t-[2.5px] border-black" />
+      <div className="border-t border-black mt-[1.5px]" />
     </div>
-    <div className="border-t-[2.5px] border-black" />
-    <div className="border-t border-black mt-[1.5px]" />
-  </div>
-);
+  );
+};
 
 /* ------------------------------------------------------------------ */
 /* 1. DATA PENERIMAAN DAN PENGGUNAAN DANA BOS (Portrait, 1 Halaman)   */
@@ -70,14 +110,13 @@ export const DocDataDanaBos: React.FC<DocRenderProps> = ({ school, settings, agg
   const sisaT1 = sisaLalu + agg.paguT1 - agg.belanjaT1;
   const sisaT2 = agg.paguT2 - agg.belanjaT2;
 
+  const logoPx = getScaledLogoSize(74, settings.logoScale, 165);
+
   return (
     <section className="doc-sheet doc-sheet-portrait bg-white text-black">
       <div className="flex items-center gap-3 mb-4">
-        <KabupatenLogo
-          customLogoUrl={settings.logoDataUrl}
-          sizePx={getScaledLogoSize(74, settings.logoScale, 165)}
-        />
-        <div className="flex-1 text-center pr-8">
+        <KabupatenLogo customLogoUrl={settings.logoDataUrl} sizePx={logoPx} />
+        <div className="flex-1 text-center min-w-0">
           <div className="text-[13pt] font-bold tracking-wide uppercase">
             DATA PENERIMAAN DAN PENGGUNAAN DANA BOS
           </div>
@@ -85,6 +124,7 @@ export const DocDataDanaBos: React.FC<DocRenderProps> = ({ school, settings, agg
             TAHUN ANGGARAN {school.tahun_anggaran}
           </div>
         </div>
+        <div className="shrink-0" style={{ width: logoPx }} aria-hidden="true" />
       </div>
 
       {/* Top Info + Rekap Side by Side */}
@@ -243,27 +283,29 @@ export const DocDataDanaBos: React.FC<DocRenderProps> = ({ school, settings, agg
       </table>
 
       {/* 3-Column Signatures */}
-      <div className="grid grid-cols-3 gap-4 mt-8 text-center text-[8.5pt]">
-        <div>
-          <div>Mengetahui,</div>
-          <div>Komite Sekolah,</div>
-          <div className="h-[58px]" />
-          <div className="font-bold">{settings.namaKomite || '........................'}</div>
-        </div>
-        <div>
-          <div>&nbsp;</div>
-          <div>Kepala Sekolah,</div>
-          <div className="h-[58px]" />
-          <div className="font-bold">{school.nama_kepsek}</div>
-          <div className="text-[8pt]">NIP. {school.nip_kepsek || '-'}</div>
-        </div>
-        <div>
-          <div>{settings.kabupaten}, {tglTtd}</div>
-          <div>Bendahara,</div>
-          <div className="h-[58px]" />
-          <div className="font-bold">{school.nama_bendahara}</div>
-          <div className="text-[8pt]">NIP. {school.nip_bendahara || '-'}</div>
-        </div>
+      <div className="grid grid-cols-3 gap-4 mt-8 text-[8.5pt]">
+        <SignatureCell
+          prefix="Mengetahui,"
+          role="Komite Sekolah,"
+          name={settings.namaKomite}
+          spaceClass="h-[58px]"
+          nipSizeClass="text-[8pt]"
+        />
+        <SignatureCell
+          role="Kepala Sekolah,"
+          name={school.nama_kepsek}
+          nip={school.nip_kepsek}
+          spaceClass="h-[58px]"
+          nipSizeClass="text-[8pt]"
+        />
+        <SignatureCell
+          prefix={`${settings.kabupaten}, ${tglTtd}`}
+          role="Bendahara,"
+          name={school.nama_bendahara}
+          nip={school.nip_bendahara}
+          spaceClass="h-[58px]"
+          nipSizeClass="text-[8pt]"
+        />
       </div>
     </section>
   );
@@ -469,20 +511,22 @@ export const DocSuratEdaran: React.FC<DocRenderProps> = ({ school, settings, agg
           transparansi dana BOS Tahun Anggaran {tahun}.
         </p>
 
-        <div className="grid grid-cols-2 gap-8 mt-8 text-center text-[9.5pt]">
-          <div>
-            <div>Mengetahui</div>
-            <div>Komite Sekolah,</div>
-            <div className="h-[68px]" />
-            <div className="font-bold">{settings.namaKomite || '........................'}</div>
-          </div>
-          <div>
-            <div>&nbsp;</div>
-            <div>Kepala Sekolah,</div>
-            <div className="h-[68px]" />
-            <div className="font-bold underline">{school.nama_kepsek}</div>
-            <div className="text-[9pt]">NIP. {school.nip_kepsek || '-'}</div>
-          </div>
+        <div className="grid grid-cols-2 gap-8 mt-8 text-[9.5pt]">
+          <SignatureCell
+            prefix="Mengetahui,"
+            role="Komite Sekolah,"
+            name={settings.namaKomite}
+            spaceClass="h-[68px]"
+            nipSizeClass="text-[9pt]"
+          />
+          <SignatureCell
+            role="Kepala Sekolah,"
+            name={school.nama_kepsek}
+            nip={school.nip_kepsek}
+            spaceClass="h-[68px]"
+            underline
+            nipSizeClass="text-[9pt]"
+          />
         </div>
 
         <div className="mt-14 text-[8.5pt] italic leading-relaxed">
@@ -550,43 +594,48 @@ export const DocLembarPengesahan: React.FC<DocRenderProps> = ({ school, settings
         Disahkan di {settings.kabupaten}, pada tanggal <strong>{tglSah}</strong>
       </div>
 
-      <div className="grid grid-cols-4 gap-3 text-center text-[9pt] mt-3">
-        <div>
-          <div>Mengetahui</div>
-          <div>Pengawas Bina,</div>
-          <div className="h-[58px]" />
-          <div className="font-bold">{school.nama_pengawas || '........................'}</div>
-          <div className="text-[8.2pt]">NIP. {school.nip_pengawas || '-'}</div>
-        </div>
-        <div>
-          <div>Menyetujui</div>
-          <div>Komite Sekolah,</div>
-          <div className="h-[58px]" />
-          <div className="font-bold">{settings.namaKomite || '........................'}</div>
-        </div>
-        <div>
-          <div>&nbsp;</div>
-          <div>Kepala Sekolah,</div>
-          <div className="h-[58px]" />
-          <div className="font-bold">{school.nama_kepsek}</div>
-          <div className="text-[8.2pt]">NIP. {school.nip_kepsek || '-'}</div>
-        </div>
-        <div>
-          <div>&nbsp;</div>
-          <div>Bendahara,</div>
-          <div className="h-[58px]" />
-          <div className="font-bold">{school.nama_bendahara}</div>
-          <div className="text-[8.2pt]">NIP. {school.nip_bendahara || '-'}</div>
-        </div>
+      <div className="grid grid-cols-4 gap-3 text-[9pt] mt-3">
+        <SignatureCell
+          prefix="Mengetahui,"
+          role="Pengawas Bina,"
+          name={school.nama_pengawas}
+          nip={school.nip_pengawas}
+          spaceClass="h-[58px]"
+          nipSizeClass="text-[8.2pt]"
+        />
+        <SignatureCell
+          prefix="Menyetujui,"
+          role="Komite Sekolah,"
+          name={settings.namaKomite}
+          spaceClass="h-[58px]"
+          nipSizeClass="text-[8.2pt]"
+        />
+        <SignatureCell
+          role="Kepala Sekolah,"
+          name={school.nama_kepsek}
+          nip={school.nip_kepsek}
+          spaceClass="h-[58px]"
+          nipSizeClass="text-[8.2pt]"
+        />
+        <SignatureCell
+          role="Bendahara,"
+          name={school.nama_bendahara}
+          nip={school.nip_bendahara}
+          spaceClass="h-[58px]"
+          nipSizeClass="text-[8.2pt]"
+        />
       </div>
 
-      <div className="text-center text-[9pt] mt-4">
-        <div>Mengetahui/Mengesahkan:</div>
-        <div>Sekretaris Dinas Pendidikan Kabupaten {settings.kabupaten},</div>
-        <div className="h-[58px]" />
-        <div className="font-bold">{settings.namaSekdis || '........................'}</div>
-        {settings.pangkatSekdis && <div className="text-[8.2pt]">{settings.pangkatSekdis}</div>}
-        <div className="text-[8.2pt]">NIP. {settings.nipSekdis || '-'}</div>
+      <div className="flex justify-center text-[9pt] mt-4">
+        <SignatureCell
+          prefix="Mengetahui/Mengesahkan:"
+          role={`Sekretaris Dinas Pendidikan Kabupaten ${settings.kabupaten},`}
+          name={settings.namaSekdis}
+          pangkat={settings.pangkatSekdis}
+          nip={settings.nipSekdis}
+          spaceClass="h-[58px]"
+          nipSizeClass="text-[8.2pt]"
+        />
       </div>
     </section>
   );
@@ -798,45 +847,49 @@ export const DocBeritaAcara: React.FC<DocRenderProps> = ({ school, settings, agg
           </p>
         </div>
 
-        {/* Staggered 5-signer layout matching sample */}
-        <div className="mt-10 text-center text-[9.5pt] space-y-8">
+        {/* Staggered 5-signer layout matching sample with exact horizontal baselines */}
+        <div className="mt-10 text-[9.5pt] space-y-8">
           <div className="grid grid-cols-2 gap-12">
-            <div>
-              <div>Unsur Guru,</div>
-              <div className="h-[66px]" />
-              <div className="font-bold">{settings.namaUnsurGuru || '........................'}</div>
-              <div className="text-[9pt]">NIP. {settings.nipUnsurGuru || '........................'}</div>
-            </div>
-            <div>
-              <div>Bendahara,</div>
-              <div className="h-[66px]" />
-              <div className="font-bold">{school.nama_bendahara}</div>
-              <div className="text-[9pt]">NIP. {school.nip_bendahara || '-'}</div>
-            </div>
+            <SignatureCell
+              role="Unsur Guru,"
+              name={settings.namaUnsurGuru}
+              nip={settings.nipUnsurGuru || '........................'}
+              spaceClass="h-[66px]"
+              nipSizeClass="text-[9pt]"
+            />
+            <SignatureCell
+              role="Bendahara,"
+              name={school.nama_bendahara}
+              nip={school.nip_bendahara}
+              spaceClass="h-[66px]"
+              nipSizeClass="text-[9pt]"
+            />
           </div>
 
           <div className="flex justify-center">
-            <div className="w-64">
-              <div>Unsur Orangtua,</div>
-              <div className="h-[66px]" />
-              <div className="font-bold">{settings.namaUnsurOrtu || '........................'}</div>
-            </div>
+            <SignatureCell
+              role="Unsur Orangtua,"
+              name={settings.namaUnsurOrtu}
+              spaceClass="h-[66px]"
+              nipSizeClass="text-[9pt]"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-12 pt-2">
-            <div>
-              <div>Mengetahui</div>
-              <div>Komite Sekolah,</div>
-              <div className="h-[66px]" />
-              <div className="font-bold">{settings.namaKomite || '........................'}</div>
-            </div>
-            <div>
-              <div>&nbsp;</div>
-              <div>Kepala Sekolah,</div>
-              <div className="h-[66px]" />
-              <div className="font-bold">{school.nama_kepsek}</div>
-              <div className="text-[9pt]">NIP. {school.nip_kepsek || '-'}</div>
-            </div>
+            <SignatureCell
+              prefix="Mengetahui,"
+              role="Komite Sekolah,"
+              name={settings.namaKomite}
+              spaceClass="h-[66px]"
+              nipSizeClass="text-[9pt]"
+            />
+            <SignatureCell
+              role="Kepala Sekolah,"
+              name={school.nama_kepsek}
+              nip={school.nip_kepsek}
+              spaceClass="h-[66px]"
+              nipSizeClass="text-[9pt]"
+            />
           </div>
         </div>
       </section>

@@ -25,34 +25,35 @@ const getScaledLogoSize = (basePx: number, logoScale?: number, maxPx = 150): num
 const AnalisisKopSurat: React.FC<{
   school: SchoolProfile;
   settings: DokumenPelaporanSettings;
-}> = ({ school, settings }) => (
-  <div className="mb-3">
-    <div className="flex items-center gap-3 pb-1.5">
-      <KabupatenLogo
-        customLogoUrl={settings.logoDataUrl}
-        sizePx={getScaledLogoSize(62, settings.logoScale, 140)}
-      />
-      <div className="flex-1 text-center leading-tight pr-8">
-        <div className="text-[11.5pt] font-medium tracking-wide uppercase text-black">
-          PEMERINTAH KABUPATEN {settings.kabupaten.toUpperCase()}
-        </div>
-        <div className="text-[13.5pt] font-bold uppercase tracking-wide text-black mt-0.5">
-          {school.nama_sekolah}
-        </div>
-        <div className="text-[7.5pt] text-black mt-0.5">
-          Alamat: {settings.alamatSekolah}
-        </div>
-        {settings.emailSekolah && (
-          <div className="text-[7.5pt] text-black">
-            Email: <span className="text-blue-700 underline">{settings.emailSekolah}</span>
+}> = ({ school, settings }) => {
+  const logoPx = getScaledLogoSize(62, settings.logoScale, 140);
+  return (
+    <div className="mb-3">
+      <div className="flex items-center gap-3 pb-1.5">
+        <KabupatenLogo customLogoUrl={settings.logoDataUrl} sizePx={logoPx} />
+        <div className="flex-1 text-center leading-tight min-w-0">
+          <div className="text-[11.5pt] font-medium tracking-wide uppercase text-black">
+            PEMERINTAH KABUPATEN {settings.kabupaten.toUpperCase()}
           </div>
-        )}
+          <div className="text-[13.5pt] font-bold uppercase tracking-wide text-black mt-0.5">
+            {school.nama_sekolah}
+          </div>
+          <div className="text-[7.5pt] text-black mt-0.5">
+            Alamat: {settings.alamatSekolah}
+          </div>
+          {settings.emailSekolah && (
+            <div className="text-[7.5pt] text-black">
+              Email: <span className="text-blue-700 underline">{settings.emailSekolah}</span>
+            </div>
+          )}
+        </div>
+        <div className="shrink-0" style={{ width: logoPx }} aria-hidden="true" />
       </div>
+      <div className="border-t-[2.5px] border-black" />
+      <div className="border-t border-black mt-[1.5px]" />
     </div>
-    <div className="border-t-[2.5px] border-black" />
-    <div className="border-t border-black mt-[1.5px]" />
-  </div>
-);
+  );
+};
 
 const AnalisisSignatures: React.FC<{
   school: SchoolProfile;
@@ -60,29 +61,30 @@ const AnalisisSignatures: React.FC<{
 }> = ({ school, settings }) => {
   const tglTtd = formatTanggalIndo(settings.tanggalDokumen);
   return (
-    <div className="print-break-inside-avoid grid grid-cols-3 gap-4 mt-7 text-center text-[8.5pt] text-black">
-      <div>
-        <div>Mengetahui,</div>
-        <div>Komite Sekolah,</div>
-        <div className="h-[54px]" />
-        <div className="font-bold">{settings.namaKomite || '........................'}</div>
-      </div>
-      <div>
-        <div>&nbsp;</div>
-        <div>Kepala Sekolah,</div>
-        <div className="h-[54px]" />
-        <div className="font-bold underline">{school.nama_kepsek}</div>
-        <div className="text-[8pt]">NIP. {school.nip_kepsek || '-'}</div>
-      </div>
-      <div>
-        <div>
-          {settings.kabupaten}, {tglTtd}
+    <div className="print-break-inside-avoid grid grid-cols-3 gap-4 mt-7 text-[8.5pt] text-black">
+      {[
+        { prefix: 'Mengetahui,', role: 'Komite Sekolah,', name: settings.namaKomite || '........................' },
+        { prefix: '', role: 'Kepala Sekolah,', name: school.nama_kepsek, nip: school.nip_kepsek || '-', underline: true },
+        { prefix: `${settings.kabupaten}, ${tglTtd}`, role: 'Bendahara,', name: school.nama_bendahara, nip: school.nip_bendahara || '-' },
+      ].map((sig) => (
+        <div key={sig.role} className="flex flex-col items-center text-center leading-snug">
+          <div className="h-[2.7em] flex flex-col justify-end w-full">
+            {sig.prefix ? (
+              <div className="whitespace-nowrap">{sig.prefix}</div>
+            ) : (
+              <div className="invisible select-none">-</div>
+            )}
+            <div className="whitespace-nowrap">{sig.role}</div>
+          </div>
+          <div className="h-[54px]" />
+          <div className={`font-bold whitespace-nowrap ${sig.underline ? 'underline' : ''}`}>
+            {sig.name}
+          </div>
+          <div className="text-[8pt] whitespace-nowrap min-h-[1.3em]">
+            {sig.nip !== undefined ? `NIP. ${sig.nip}` : ''}
+          </div>
         </div>
-        <div>Bendahara,</div>
-        <div className="h-[54px]" />
-        <div className="font-bold">{school.nama_bendahara}</div>
-        <div className="text-[8pt]">NIP. {school.nip_bendahara || '-'}</div>
-      </div>
+      ))}
     </div>
   );
 };
