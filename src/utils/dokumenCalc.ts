@@ -1,4 +1,4 @@
-import { DokumenPelaporanSettings, TimBosMember } from '../types/dokumen';
+import { DokumenPelaporanSettings, TimBosMember, TimPbjMember } from '../types/dokumen';
 import { BudgetItem, SchoolProfile } from '../types/rkas';
 
 export interface KomponenBospRow {
@@ -243,7 +243,43 @@ export function createDefaultDokumenSettings(school: SchoolProfile): DokumenPela
     golUnsurGuru: 'PNS, Gol. ...',
     namaUnsurOrtu: '',
     daftarTimRows: buildEmptyExtraRows(5),
+    nomorSkPbj: `400.3.5.5/ - /${prevYear}`,
+    tanggalSkPbj: `${prevYear}-12-07`,
+    timPbjRows: buildDefaultPbjRows(school),
   };
+}
+
+export function buildDefaultPbjRows(school: SchoolProfile): TimPbjMember[] {
+  return [
+    {
+      id: 'pbj_1',
+      nama: school.nama_kepsek || '',
+      nip: school.nip_kepsek || '',
+      jabatanKedinasan: 'Kepala Sekolah',
+      jabatanTim: 'Ketua',
+    },
+    {
+      id: 'pbj_2',
+      nama: school.nama_bendahara || '',
+      nip: school.nip_bendahara || '',
+      jabatanKedinasan: 'Bendahara BOS',
+      jabatanTim: 'Anggota / Bendahara',
+    },
+    {
+      id: 'pbj_3',
+      nama: '',
+      nip: '',
+      jabatanKedinasan: 'Guru',
+      jabatanTim: 'Anggota',
+    },
+    {
+      id: 'pbj_4',
+      nama: '',
+      nip: '',
+      jabatanKedinasan: 'Guru / Tendik',
+      jabatanTim: 'Anggota',
+    },
+  ];
 }
 
 export function buildEmptyExtraRows(count: number): TimBosMember[] {

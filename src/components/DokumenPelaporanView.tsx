@@ -14,10 +14,11 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { DokumenId, DokumenPelaporanSettings, TimBosMember } from '../types/dokumen';
+import { DokumenId, DokumenPelaporanSettings, TimBosMember, TimPbjMember } from '../types/dokumen';
 import { BudgetItem, HonorEntry, SchoolProfile } from '../types/rkas';
 import { dbGet, dbSet } from '../services/localDb';
 import {
+  buildDefaultPbjRows,
   computeDokumenAggregates,
   createDefaultDokumenSettings,
 } from '../utils/dokumenCalc';
@@ -36,6 +37,7 @@ import {
   DocAnalisisHonor,
   DocAnalisisPemeliharaan,
 } from './dokumen/DokumenAnalisisPages';
+import { DocSkPbj } from './dokumen/DokumenSkPbjPage';
 
 interface DokumenPelaporanViewProps {
   school: SchoolProfile;
@@ -44,7 +46,7 @@ interface DokumenPelaporanViewProps {
 }
 
 const DOC_TABS: Array<{ id: DokumenId; label: string; meta: string; orientation: string }> = [
-  { id: 'all', label: 'Semua Dokumen', meta: '15+ hal.', orientation: 'A4 Campuran' },
+  { id: 'all', label: 'Semua Dokumen', meta: '19+ hal.', orientation: 'A4 Campuran' },
   { id: 'data_bos', label: '1. Data Dana BOS', meta: '1 hal.', orientation: 'Portrait' },
   { id: 'surat_edaran', label: '2. Surat Edaran', meta: '2 hal.', orientation: 'Portrait' },
   { id: 'pengesahan', label: '3. Lembar Pengesahan', meta: '1 hal.', orientation: 'Landscape' },
@@ -55,6 +57,7 @@ const DOC_TABS: Array<{ id: DokumenId; label: string; meta: string; orientation:
   { id: 'analisis_honor', label: '8. Analisis Honor', meta: '1+ hal.', orientation: 'Portrait' },
   { id: 'analisis_buku', label: '9. Analisis Buku', meta: '1+ hal.', orientation: 'Portrait' },
   { id: 'analisis_pemeliharaan', label: '10. Analisis Pemeliharaan', meta: '1+ hal.', orientation: 'Portrait' },
+  { id: 'sk_pbj', label: '11. SK PBJ', meta: '4 hal.', orientation: 'Portrait' },
 ];
 
 export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
@@ -166,6 +169,52 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
       if (!next[index]) return prev;
       next[index] = { ...next[index], ...patch };
       return { ...prev, daftarTimRows: next };
+    });
+  };
+
+  const activePbjRows: TimPbjMember[] =
+    settings.timPbjRows && settings.timPbjRows.length > 0
+      ? settings.timPbjRows
+      : buildDefaultPbjRows(school);
+
+  const updatePbjMember = (index: number, patch: Partial<TimPbjMember>) => {
+    setSettings((prev) => {
+      const base =
+        prev.timPbjRows && prev.timPbjRows.length > 0
+          ? [...prev.timPbjRows]
+          : buildDefaultPbjRows(school);
+      if (!base[index]) return prev;
+      base[index] = { ...base[index], ...patch };
+      return { ...prev, timPbjRows: base };
+    });
+  };
+
+  const addPbjMember = () => {
+    setSettings((prev) => {
+      const base =
+        prev.timPbjRows && prev.timPbjRows.length > 0
+          ? [...prev.timPbjRows]
+          : buildDefaultPbjRows(school);
+      base.push({
+        id: `pbj_${Date.now()}`,
+        nama: '',
+        nip: '',
+        jabatanKedinasan: 'Guru',
+        jabatanTim: 'Anggota',
+      });
+      return { ...prev, timPbjRows: base };
+    });
+  };
+
+  const removePbjMember = (index: number) => {
+    setSettings((prev) => {
+      const base =
+        prev.timPbjRows && prev.timPbjRows.length > 0
+          ? [...prev.timPbjRows]
+          : buildDefaultPbjRows(school);
+      if (base.length <= 1) return prev;
+      base.splice(index, 1);
+      return { ...prev, timPbjRows: base };
     });
   };
 
@@ -388,7 +437,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
             >
               <Printer className="w-3.5 h-3.5" />
               <span>
-                {activeDoc === 'all' ? 'Cetak / PDF (15+ Hal.)' : 'Cetak / Simpan PDF'}
+                {activeDoc === 'all' ? 'Cetak / PDF (19+ Hal.)' : 'Cetak / Simpan PDF'}
               </span>
             </button>
           </div>
@@ -884,6 +933,102 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* SK Tim Pelaksana PBJ Settings */}
+            <div className="pt-2 border-t border-slate-200 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold text-slate-700">
+                  Data SK Tim Pelaksana Pengadaan Barang/Jasa (SK PBJ)
+                </div>
+                <button
+                  type="button"
+                  onClick={addPbjMember}
+                  className="inline-flex items-center gap-1 h-6 px-2 text-[10px] font-medium text-blue-900 bg-white border border-blue-200 rounded hover:bg-blue-50"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Tambah Anggota PBJ</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Nomor SK PBJ
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.nomorSkPbj ?? `400.3.5.5/ - /${(school.tahun_anggaran || 2027) - 1}`}
+                    onChange={(e) => updateField('nomorSkPbj', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Tanggal Penetapan SK PBJ
+                  </label>
+                  <input
+                    type="date"
+                    value={settings.tanggalSkPbj ?? `${(school.tahun_anggaran || 2027) - 1}-12-07`}
+                    onChange={(e) => updateField('tanggalSkPbj', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-1.5">
+                {activePbjRows.map((row, idx) => (
+                  <div key={row.id} className="grid grid-cols-12 gap-2 text-xs items-center">
+                    <span className="col-span-1 flex items-center justify-center text-[11px] font-medium text-slate-500">
+                      #{idx + 1}
+                    </span>
+                    <input
+                      type="text"
+                      placeholder={
+                        idx === 0
+                          ? school.nama_kepsek || 'Nama Ketua'
+                          : idx === 1
+                          ? school.nama_bendahara || 'Nama Bendahara'
+                          : 'Nama anggota'
+                      }
+                      value={row.nama}
+                      onChange={(e) => updatePbjMember(idx, { nama: e.target.value })}
+                      className="col-span-3 h-7 px-2 bg-white border border-slate-300 rounded"
+                    />
+                    <input
+                      type="text"
+                      placeholder="NIP"
+                      value={row.nip}
+                      onChange={(e) => updatePbjMember(idx, { nip: e.target.value })}
+                      className="col-span-3 h-7 px-2 bg-white border border-slate-300 rounded font-mono-num"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Jabatan Kedinasan"
+                      value={row.jabatanKedinasan}
+                      onChange={(e) => updatePbjMember(idx, { jabatanKedinasan: e.target.value })}
+                      className="col-span-2 h-7 px-2 bg-white border border-slate-300 rounded"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Jabatan dalam Tim"
+                      value={row.jabatanTim}
+                      onChange={(e) => updatePbjMember(idx, { jabatanTim: e.target.value })}
+                      className="col-span-2 h-7 px-2 bg-white border border-slate-300 rounded"
+                    />
+                    <div className="col-span-1 flex justify-center">
+                      {activePbjRows.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removePbjMember(idx)}
+                          title="Hapus anggota"
+                          className="p-1 text-red-600 hover:bg-red-50 rounded"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -936,6 +1081,9 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
               agg={agg}
               items={items}
             />
+          )}
+          {(activeDoc === 'all' || activeDoc === 'sk_pbj') && (
+            <DocSkPbj school={school} settings={settings} />
           )}
         </div>
       </div>

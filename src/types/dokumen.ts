@@ -9,7 +9,16 @@ export type DokumenId =
   | 'sk_tim'
   | 'analisis_honor'
   | 'analisis_buku'
-  | 'analisis_pemeliharaan';
+  | 'analisis_pemeliharaan'
+  | 'sk_pbj';
+
+export interface TimPbjMember {
+  id: string;
+  nama: string;
+  nip: string;
+  jabatanKedinasan: string;
+  jabatanTim: string;
+}
 
 export interface TimBosMember {
   id: string;
@@ -50,4 +59,7 @@ export interface DokumenPelaporanSettings {
   golUnsurGuru: string;
   namaUnsurOrtu: string;
   daftarTimRows: TimBosMember[];
+  nomorSkPbj?: string;
+  tanggalSkPbj?: string; // YYYY-MM-DD
+  timPbjRows?: TimPbjMember[];
 }
