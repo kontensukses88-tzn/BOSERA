@@ -242,7 +242,7 @@ export default function App() {
   const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Kertas Kerja RKAS';
 
   return (
-    <div className="min-h-screen md:h-dvh md:overflow-hidden print:h-auto print:overflow-visible bg-slate-50 flex text-slate-900">
+    <div className="min-h-screen md:h-dvh md:overflow-hidden print:block print:h-auto print:overflow-visible bg-slate-50 flex text-slate-900">
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
@@ -381,7 +381,7 @@ export default function App() {
       </aside>
 
       {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen md:min-h-0 md:h-full print:h-auto print:overflow-visible">
+      <div className="flex-1 flex flex-col min-w-0 min-h-screen md:min-h-0 md:h-full print:block print:h-auto print:overflow-visible">
         {/* Top Header */}
         <header className="no-print h-10 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-3 shrink-0 z-30">
           <div className="flex items-center gap-2 min-w-0">
@@ -515,8 +515,8 @@ export default function App() {
         <main
           className={
             activeTab === 'worksheet'
-              ? 'flex-1 flex flex-col min-h-0 md:overflow-hidden print:overflow-visible'
-              : 'flex-1 flex flex-col min-h-0 md:overflow-y-auto print:overflow-visible'
+              ? 'flex-1 flex flex-col min-h-0 md:overflow-hidden print:block print:h-auto print:overflow-visible'
+              : 'flex-1 flex flex-col min-h-0 md:overflow-y-auto print:block print:h-auto print:overflow-visible'
           }
         >
           {activeTab === 'worksheet' && (

@@ -28,7 +28,7 @@ const AnalisisKopSurat: React.FC<{
 }> = ({ school, settings }) => {
   const logoPx = getScaledLogoSize(62, settings.logoScale, 140);
   return (
-    <div className="mb-3">
+    <div className="mb-2">
       <div className="flex items-center gap-3 pb-1.5">
         <KabupatenLogo customLogoUrl={settings.logoDataUrl} sizePx={logoPx} />
         <div className="flex-1 text-center leading-tight min-w-0">
@@ -61,7 +61,7 @@ const AnalisisSignatures: React.FC<{
 }> = ({ school, settings }) => {
   const tglTtd = formatTanggalIndo(settings.tanggalDokumen);
   return (
-    <div className="print-break-inside-avoid grid grid-cols-3 gap-4 mt-7 text-[8.5pt] text-black">
+    <div className="print-break-inside-avoid grid grid-cols-3 gap-4 mt-4 text-[8.5pt] text-black">
       {[
         { prefix: 'Mengetahui,', role: 'Komite Sekolah,', name: settings.namaKomite || '........................' },
         { prefix: '', role: 'Kepala Sekolah,', name: school.nama_kepsek, nip: school.nip_kepsek || '-', underline: true },
@@ -76,7 +76,7 @@ const AnalisisSignatures: React.FC<{
             )}
             <div className="whitespace-nowrap">{sig.role}</div>
           </div>
-          <div className="h-[54px]" />
+          <div className="h-[48px]" />
           <div className={`font-bold whitespace-nowrap ${sig.underline ? 'underline' : ''}`}>
             {sig.name}
           </div>
@@ -107,7 +107,7 @@ const RingkasanKepatuhanTable: React.FC<{
     : `Kekurangan dari Target Minimal`;
 
   return (
-    <div className="mb-3">
+    <div className="mb-2.5 print-break-inside-avoid">
       <div
         className="doc-table-title text-black font-bold text-[8pt] px-2.5 py-1 uppercase"
         style={{ backgroundColor: headerBg }}
@@ -232,7 +232,7 @@ const RincianItemsTable: React.FC<{
   itemColumnLabel = 'Rincian Barang / Kegiatan',
   showKegiatanSubtext = true,
 }) => (
-  <div className="mb-3">
+  <div className="mb-2">
     <div
       className="doc-table-title text-black font-bold text-[8pt] px-2.5 py-1 uppercase"
       style={{ backgroundColor: headerBg }}
@@ -242,23 +242,23 @@ const RincianItemsTable: React.FC<{
     <table className="doc-table text-[7.8pt]">
       <thead>
         <tr className="bg-white">
-          <th className="px-1.5 py-1.5 text-center font-bold w-[28px]">No</th>
-          <th className="px-2 py-1.5 text-left font-bold">
+          <th className="px-1.5 py-1 text-center font-bold w-[28px]">No</th>
+          <th className="px-2 py-1 text-left font-bold">
             {itemColumnLabel}
           </th>
-          <th className="px-1.5 py-1.5 text-right font-bold w-[72px] whitespace-nowrap">
+          <th className="px-1.5 py-1 text-right font-bold w-[72px] whitespace-nowrap">
             Harga (Rp)
           </th>
-          <th className="px-1.5 py-1.5 text-right font-bold w-[74px] whitespace-nowrap">
+          <th className="px-1.5 py-1 text-right font-bold w-[74px] whitespace-nowrap">
             Tahap 1 (Rp)
           </th>
-          <th className="px-1.5 py-1.5 text-right font-bold w-[74px] whitespace-nowrap">
+          <th className="px-1.5 py-1 text-right font-bold w-[74px] whitespace-nowrap">
             Tahap 2 (Rp)
           </th>
-          <th className="px-1.5 py-1.5 text-right font-bold w-[78px] whitespace-nowrap">
+          <th className="px-1.5 py-1 text-right font-bold w-[78px] whitespace-nowrap">
             Total (Rp)
           </th>
-          <th className="px-1.5 py-1.5 text-right font-bold w-[46px] whitespace-nowrap">
+          <th className="px-1.5 py-1 text-right font-bold w-[46px] whitespace-nowrap">
             % Pagu
           </th>
         </tr>
@@ -275,31 +275,31 @@ const RincianItemsTable: React.FC<{
             const pct = totalPagu > 0 ? (item.total_tahunan / totalPagu) * 100 : 0;
             return (
               <tr key={item.id} className="bg-white">
-                <td className="px-1.5 py-1 text-center align-middle">{idx + 1}</td>
-                <td className="px-2 py-1 leading-snug align-middle">
+                <td className="px-1.5 py-[3px] text-center align-middle">{idx + 1}</td>
+                <td className="px-2 py-[3px] leading-snug align-middle">
                   <div className={showKegiatanSubtext ? 'font-semibold' : 'font-normal'}>
                     {item.nama_barang}
                   </div>
                   {showKegiatanSubtext && (
-                    <div className="text-[7pt] text-black mt-0.5">
+                    <div className="text-[7pt] text-black leading-tight">
                       {item.uraian_kegiatan}
                       {item.uraian_custom ? ` · ${item.uraian_custom}` : ''}
                     </div>
                   )}
                 </td>
-                <td className="px-1.5 py-1 text-right font-mono-num whitespace-nowrap align-middle">
+                <td className="px-1.5 py-[3px] text-right font-mono-num whitespace-nowrap align-middle">
                   {formatAngkaId(item.harga_satuan)}
                 </td>
-                <td className="px-1.5 py-1 text-right font-mono-num whitespace-nowrap align-middle">
+                <td className="px-1.5 py-[3px] text-right font-mono-num whitespace-nowrap align-middle">
                   {formatAngkaId(item.total_tahap_1)}
                 </td>
-                <td className="px-1.5 py-1 text-right font-mono-num whitespace-nowrap align-middle">
+                <td className="px-1.5 py-[3px] text-right font-mono-num whitespace-nowrap align-middle">
                   {formatAngkaId(item.total_tahap_2)}
                 </td>
-                <td className="px-1.5 py-1 text-right font-mono-num font-semibold whitespace-nowrap align-middle">
+                <td className="px-1.5 py-[3px] text-right font-mono-num font-semibold whitespace-nowrap align-middle">
                   {formatAngkaId(item.total_tahunan)}
                 </td>
-                <td className="px-1.5 py-1 text-right font-mono-num whitespace-nowrap align-middle">
+                <td className="px-1.5 py-[3px] text-right font-mono-num whitespace-nowrap align-middle">
                   {pct.toFixed(2).replace('.', ',')}%
                 </td>
               </tr>
@@ -307,19 +307,19 @@ const RincianItemsTable: React.FC<{
           })
         )}
         <tr className="bg-[#fff2cc] font-bold">
-          <td colSpan={3} className="px-2 py-1.5 text-right uppercase">
+          <td colSpan={3} className="px-2 py-1 text-right uppercase">
             Total {result.config.shortLabel} (Rp)
           </td>
-          <td className="px-1.5 py-1.5 text-right font-mono-num whitespace-nowrap">
+          <td className="px-1.5 py-1 text-right font-mono-num whitespace-nowrap">
             {formatAngkaId(result.tahap1)}
           </td>
-          <td className="px-1.5 py-1.5 text-right font-mono-num whitespace-nowrap">
+          <td className="px-1.5 py-1 text-right font-mono-num whitespace-nowrap">
             {formatAngkaId(result.tahap2)}
           </td>
-          <td className="px-1.5 py-1.5 text-right font-mono-num whitespace-nowrap">
+          <td className="px-1.5 py-1 text-right font-mono-num whitespace-nowrap">
             {formatAngkaId(result.total)}
           </td>
-          <td className="px-1.5 py-1.5 text-right font-mono-num whitespace-nowrap">
+          <td className="px-1.5 py-1 text-right font-mono-num whitespace-nowrap">
             {result.percentOfPagu.toFixed(2).replace('.', ',')}%
           </td>
         </tr>
@@ -496,11 +496,13 @@ export const DocAnalisisHonor: React.FC<DocAnalisisProps> = ({
         emptyLabel="Belum ada rincian pembayaran honorarium pada Kertas Kerja RKAS."
       />
 
-      <div className="text-[7.8pt] leading-snug border border-black p-2 bg-white mt-2">
-        <strong>Catatan Analisis:</strong> {honorRes.recommendation}
-      </div>
+      <div className="print-break-inside-avoid">
+        <div className="text-[7.8pt] leading-snug border border-black p-2 bg-white mt-2">
+          <strong>Catatan Analisis:</strong> {honorRes.recommendation}
+        </div>
 
-      <AnalisisSignatures school={school} settings={settings} />
+        <AnalisisSignatures school={school} settings={settings} />
+      </div>
     </section>
   );
 };
@@ -550,11 +552,13 @@ export const DocAnalisisBuku: React.FC<DocAnalisisProps> = ({
         emptyLabel="Belum ada rincian pengadaan buku atau perpustakaan pada Kertas Kerja RKAS."
       />
 
-      <div className="text-[7.8pt] leading-snug border border-black p-2 bg-white mt-2">
-        <strong>Catatan Analisis:</strong> {bukuRes.recommendation}
-      </div>
+      <div className="print-break-inside-avoid">
+        <div className="text-[7.8pt] leading-snug border border-black p-2 bg-white mt-2">
+          <strong>Catatan Analisis:</strong> {bukuRes.recommendation}
+        </div>
 
-      <AnalisisSignatures school={school} settings={settings} />
+        <AnalisisSignatures school={school} settings={settings} />
+      </div>
     </section>
   );
 };
@@ -603,11 +607,13 @@ export const DocAnalisisPemeliharaan: React.FC<DocAnalisisProps> = ({
         emptyLabel="Belum ada rincian pemeliharaan sarana dan prasarana sekolah pada Kertas Kerja RKAS."
       />
 
-      <div className="text-[7.8pt] leading-snug border border-black p-2 bg-white mt-2">
-        <strong>Catatan Analisis:</strong> {pemeliharaanRes.recommendation}
-      </div>
+      <div className="print-break-inside-avoid">
+        <div className="text-[7.8pt] leading-snug border border-black p-2 bg-white mt-2">
+          <strong>Catatan Analisis:</strong> {pemeliharaanRes.recommendation}
+        </div>
 
-      <AnalisisSignatures school={school} settings={settings} />
+        <AnalisisSignatures school={school} settings={settings} />
+      </div>
     </section>
   );
 };

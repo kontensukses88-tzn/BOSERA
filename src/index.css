@@ -126,7 +126,22 @@
     display: block !important;
   }
   .print-break-inside-avoid {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .doc-table-title {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+  .doc-table thead {
+    display: table-header-group;
+  }
+  .doc-table tfoot {
+    display: table-footer-group;
+  }
+  .doc-table tr {
     break-inside: avoid;
+    page-break-inside: avoid;
   }
   .doc-print-root {
     zoom: 1 !important;
@@ -139,9 +154,12 @@
     box-shadow: none !important;
     padding: 0 !important;
     margin: 0 !important;
-    overflow: hidden !important;
-    break-inside: avoid;
-    page-break-inside: avoid;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    break-inside: auto;
+    page-break-inside: auto;
     break-after: page;
     page-break-after: always;
     -webkit-print-color-adjust: exact !important;
@@ -153,16 +171,26 @@
   }
   .doc-sheet-portrait {
     page: a4-portrait;
-    width: 180mm !important;
-    height: 267mm !important;
+    width: 100% !important;
+    max-width: 180mm !important;
+    height: auto !important;
     min-height: 0 !important;
-    max-height: 267mm !important;
+    max-height: none !important;
   }
   .doc-sheet-landscape {
     page: a4-landscape;
-    width: 267mm !important;
-    height: 180mm !important;
+    width: 100% !important;
+    max-width: 267mm !important;
+    height: auto !important;
     min-height: 0 !important;
-    max-height: 180mm !important;
+    max-height: none !important;
+  }
+  .doc-sheet-cover {
+    height: 178mm !important;
+    min-height: 178mm !important;
+    max-height: 179mm !important;
+    overflow: hidden !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 }

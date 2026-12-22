@@ -647,7 +647,7 @@ export const DocLembarPengesahan: React.FC<DocRenderProps> = ({ school, settings
 export const DocCoverRkas: React.FC<DocRenderProps> = ({ school, settings }) => {
   const kec = cleanKecamatan(school.kecamatan);
   return (
-    <section className="doc-sheet doc-sheet-landscape bg-white text-slate-900 flex flex-col justify-between items-center text-center">
+    <section className="doc-sheet doc-sheet-landscape doc-sheet-cover bg-white text-slate-900 flex flex-col justify-between items-center text-center">
       <div className="pt-4 space-y-1.5">
         <div className="text-[20pt] font-extrabold uppercase tracking-tight leading-tight">
           RENCANA KEGIATAN DAN ANGGARAN SEKOLAH

@@ -44,7 +44,7 @@ interface DokumenPelaporanViewProps {
 }
 
 const DOC_TABS: Array<{ id: DokumenId; label: string; meta: string; orientation: string }> = [
-  { id: 'all', label: 'Semua Dokumen', meta: '15 hal.', orientation: 'A4 Campuran' },
+  { id: 'all', label: 'Semua Dokumen', meta: '15+ hal.', orientation: 'A4 Campuran' },
   { id: 'data_bos', label: '1. Data Dana BOS', meta: '1 hal.', orientation: 'Portrait' },
   { id: 'surat_edaran', label: '2. Surat Edaran', meta: '2 hal.', orientation: 'Portrait' },
   { id: 'pengesahan', label: '3. Lembar Pengesahan', meta: '1 hal.', orientation: 'Landscape' },
@@ -52,9 +52,9 @@ const DOC_TABS: Array<{ id: DokumenId; label: string; meta: string; orientation:
   { id: 'berita_acara', label: '5. Berita Acara', meta: '2 hal.', orientation: 'Portrait' },
   { id: 'daftar_tim', label: '6. Daftar Tim', meta: '1 hal.', orientation: 'Portrait' },
   { id: 'sk_tim', label: '7. SK Tim BOS', meta: '4 hal.', orientation: 'Portrait' },
-  { id: 'analisis_honor', label: '8. Analisis Honor', meta: '1 hal.', orientation: 'Portrait' },
-  { id: 'analisis_buku', label: '9. Analisis Buku', meta: '1 hal.', orientation: 'Portrait' },
-  { id: 'analisis_pemeliharaan', label: '10. Analisis Pemeliharaan', meta: '1 hal.', orientation: 'Portrait' },
+  { id: 'analisis_honor', label: '8. Analisis Honor', meta: '1+ hal.', orientation: 'Portrait' },
+  { id: 'analisis_buku', label: '9. Analisis Buku', meta: '1+ hal.', orientation: 'Portrait' },
+  { id: 'analisis_pemeliharaan', label: '10. Analisis Pemeliharaan', meta: '1+ hal.', orientation: 'Portrait' },
 ];
 
 export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
@@ -245,7 +245,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
       : 'doc-preview-scale-100';
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
+    <div className="flex-1 flex flex-col min-h-0 print:block print:h-auto print:overflow-visible">
       {/* Control Chrome (hidden during print) */}
       <div className="no-print bg-white border-b border-slate-200 px-4 py-2.5 space-y-2.5 shrink-0">
         {/* Top Row: Status + Actions */}
@@ -388,7 +388,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
             >
               <Printer className="w-3.5 h-3.5" />
               <span>
-                {activeDoc === 'all' ? 'Cetak / PDF (15 Hal.)' : 'Cetak / Simpan PDF'}
+                {activeDoc === 'all' ? 'Cetak / PDF (15+ Hal.)' : 'Cetak / Simpan PDF'}
               </span>
             </button>
           </div>
@@ -889,7 +889,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
       </div>
 
       {/* Document Preview & Print Stage */}
-      <div className="flex-1 overflow-auto bg-slate-300/70 p-4 md:p-6 print:bg-white print:p-0 print:overflow-visible">
+      <div className="flex-1 overflow-auto bg-slate-300/70 p-4 md:p-6 print:block print:bg-white print:p-0 print:overflow-visible print:h-auto">
         <div className={`doc-print-root mx-auto flex flex-col items-center gap-6 print:gap-0 print:block ${scaleClass}`}>
           {(activeDoc === 'all' || activeDoc === 'data_bos') && (
             <DocDataDanaBos school={school} settings={settings} agg={agg} />
