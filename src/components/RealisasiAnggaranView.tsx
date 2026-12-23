@@ -27,6 +27,7 @@ import {
 import {
   DEFAULT_JENIS_TRANSAKSI,
   EMPTY_REALISASI_STATE,
+  HonorRecipientEntry,
   PenerimaanDanaEntry,
   REALISASI_KATEGORI_LIST,
   RealisasiAnalysisDraftItem,
@@ -38,9 +39,10 @@ import {
   StandingInstructionDocOverride,
   StandingInstructionSettings,
   buildDefaultSiSettings,
+  isHonorKodeKegiatan,
   normalizeNoBuktiKey,
 } from '../types/realisasi';
-import { BudgetItem, SchoolProfile } from '../types/rkas';
+import { BudgetItem, HonorEntry, SchoolProfile } from '../types/rkas';
 import { dbGet, dbSet, GasSyncConfig } from '../services/localDb';
 import {
   serializeRealisasiDanaRows,
@@ -59,10 +61,12 @@ import { StandingInstructionSettingsModal } from './StandingInstructionSettingsM
 import { PenerimaanDanaTab } from './PenerimaanDanaTab';
 import { EditRealisasiTransactionModal } from './EditRealisasiTransactionModal';
 import { RealisasiRecapCharts } from './RealisasiRecapCharts';
+import { HonorRecipientsEditor } from './HonorRecipientsEditor';
 
 interface RealisasiAnggaranViewProps {
   school: SchoolProfile;
   items: BudgetItem[];
+  honorEntries?: HonorEntry[];
   lockedSnapshot: RealisasiLockedSnapshot | null;
   isLocked: boolean;
   activeSumberDana: string;
@@ -99,6 +103,7 @@ const STATUS_BADGE: Record<'BELUM' | 'ANALISIS' | 'SEBAGIAN' | 'SELESAI', { labe
 export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   school,
   items,
+  honorEntries = [],
   lockedSnapshot,
   isLocked,
   activeSumberDana,
@@ -139,6 +144,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const [txPph, setTxPph] = useState<string>('');
   const [txPpn, setTxPpn] = useState<string>('');
   const [txKeterangan, setTxKeterangan] = useState<string>('');
+  const [txIsHonorMode, setTxIsHonorMode] = useState<boolean>(false);
+  const [txHonorRecipients, setTxHonorRecipients] = useState<HonorRecipientEntry[]>([]);
   const [showCustomJenisInput, setShowCustomJenisInput] = useState(false);
   const [newCustomJenis, setNewCustomJenis] = useState('');
   const [showQuickVendor, setShowQuickVendor] = useState(false);
@@ -490,6 +497,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
         uraianKegiatan: r.uraianKegiatan,
         uraianCustom: r.uraianCustom,
         kodeAnggaran: r.kodeAnggaran,
+        kodeKegiatan: r.kodeKegiatan,
         kodeRekening: r.kodeRekening,
         sumberDana: r.sumberDana,
         kategori: r.kategori,
@@ -502,16 +510,25 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     }
     if (toAdd.length === 0) return;
 
+    const hasHonor0712 = toAdd.some((a) => isHonorKodeKegiatan(a.kodeKegiatan));
     setStore((prev) => {
       const existingKeys = new Set(prev.analysisQueue.map((q) => q.key));
       const merged = [...prev.analysisQueue, ...toAdd.filter((a) => !existingKeys.has(a.key))];
       return { ...prev, analysisQueue: merged };
     });
+    if (hasHonor0712) {
+      setTxJenis(DEFAULT_JENIS_TRANSAKSI[0]); // Pembayaran Honor
+      setTxIsHonorMode(true);
+    }
     if (monthFilter > 0) setTxBulan(monthFilter);
     else if (toAdd.length > 0) setTxBulan(toAdd[0].bulan);
     setSelectedKeys(new Set());
     setTab('ANALISIS');
-    showNotice(`${toAdd.length} rincian belanja dimasukkan ke Analisis & Belanja.`);
+    showNotice(
+      hasHonor0712
+        ? `${toAdd.length} rincian Honor (07.12.) dimasukkan ke mode transaksi khusus Honorarium.`
+        : `${toAdd.length} rincian belanja dimasukkan ke Analisis & Belanja.`
+    );
   };
 
   const updateQueueItem = (
@@ -687,9 +704,16 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     return Array.from(map.entries()).sort((a, b) => b[1].total - a[1].total);
   }, [store.analysisQueue]);
 
+  const queueHasHonor0712 = useMemo(() => {
+    const itemKodeMap = new Map(sourceItems.map((i) => [i.id, i.kode_kegiatan]));
+    return store.analysisQueue.some((q) =>
+      isHonorKodeKegiatan(q.kodeKegiatan || itemKodeMap.get(q.itemId))
+    );
+  }, [store.analysisQueue, sourceItems]);
+
   const isSiplah = useMemo(
-    () => txJenis.trim().toLowerCase().includes('siplah'),
-    [txJenis]
+    () => !txIsHonorMode && txJenis.trim().toLowerCase().includes('siplah'),
+    [txJenis, txIsHonorMode]
   );
 
   const selectedVendorName = useMemo(() => {
@@ -752,8 +776,24 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       return;
     }
 
-    const pickedVendor = store.vendors.find((v) => v.id === txVendorId);
-    const vendorNama = pickedVendor ? pickedVendor.nama : txVendorNamaCustom.trim();
+    const validHonorRecipients = txIsHonorMode
+      ? txHonorRecipients.filter((r) => r.nama.trim() && (Number(r.jumlahBruto) || 0) > 0)
+      : [];
+
+    if (txIsHonorMode && validHonorRecipients.length === 0) {
+      showNotice(
+        'Mode Honor (07.12.): tarik dari Daftar Honor RKAS atau tambahkan minimal 1 penerima dengan nominal Bruto > Rp 0.',
+        false
+      );
+      return;
+    }
+
+    const pickedVendor = txIsHonorMode ? undefined : store.vendors.find((v) => v.id === txVendorId);
+    const vendorNama = txIsHonorMode
+      ? `Daftar Penerima Honor (${validHonorRecipients.length} orang)`
+      : pickedVendor
+      ? pickedVendor.nama
+      : txVendorNamaCustom.trim();
     if (!vendorNama) {
       showNotice('Pilih vendor atau ketik nama vendor penerima pembelanjaan.', false);
       return;
@@ -773,7 +813,16 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
         const autoLine = `Pembelanjaan SIPLah - PO: ${cleanNomorPo} - ${vendorNama}`;
         finalKeterangan = finalKeterangan ? `${autoLine} | ${finalKeterangan}` : autoLine;
       }
+    } else if (txIsHonorMode && !finalKeterangan) {
+      finalKeterangan = `Pembayaran Honorarium Bulan ${MONTH_NAMES[(txBulan || 1) - 1] || ''} ${school.tahun_anggaran} (Kode 07.12.)`;
     }
+
+    const totalHonorPph = txIsHonorMode
+      ? validHonorRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.pph) || 0)), 0)
+      : Math.max(0, Math.round(Number(txPph) || 0));
+    const totalHonorPpn = txIsHonorMode
+      ? validHonorRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.ppn) || 0)), 0)
+      : Math.max(0, Math.round(Number(txPpn) || 0));
 
     const newTx: RealisasiTransaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -784,14 +833,17 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       vendorId: pickedVendor?.id || '',
       vendorNama,
       keterangan: finalKeterangan,
-      namaBank:
-        txNamaBank.trim() ||
-        pickedVendor?.namaBank ||
-        'BJB',
-      noRekeningPenerima: txNoRekening.trim() || pickedVendor?.rekening || '',
+      namaBank: txIsHonorMode
+        ? ''
+        : txNamaBank.trim() || pickedVendor?.namaBank || 'BJB',
+      noRekeningPenerima: txIsHonorMode
+        ? ''
+        : txNoRekening.trim() || pickedVendor?.rekening || '',
       nomorPo: isSiplah ? cleanNomorPo : undefined,
-      pph: Math.max(0, Math.round(Number(txPph) || 0)),
-      ppn: Math.max(0, Math.round(Number(txPpn) || 0)),
+      pph: totalHonorPph,
+      ppn: totalHonorPpn,
+      isHonorTransaction: txIsHonorMode || undefined,
+      honorRecipients: txIsHonorMode ? validHonorRecipients : undefined,
       items: validItems.map((it) => ({ ...it })),
       totalRealisasi: validItems.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0),
       createdAt: new Date().toISOString(),
@@ -811,6 +863,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     setTxNomorPo('');
     setTxPph('');
     setTxPpn('');
+    setTxIsHonorMode(false);
+    setTxHonorRecipients([]);
     setTab('RIWAYAT');
     showNotice(`Realisasi "${newTx.noBukti}" (${formatRupiah(newTx.totalRealisasi)}) berhasil disimpan.`);
   };
@@ -850,6 +904,30 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     setStore((prev) => ({
       ...prev,
       transactions: prev.transactions.map((t) => (t.id === txId ? { ...t, ...patch } : t)),
+    }));
+  };
+
+  const handleUpdateHonorRecipientSi = (
+    txId: string,
+    recipientId: string,
+    patch: Partial<
+      Pick<HonorRecipientEntry, 'noRekening' | 'namaBank' | 'pph' | 'ppn' | 'keterangan'>
+    >
+  ) => {
+    setStore((prev) => ({
+      ...prev,
+      transactions: prev.transactions.map((t) => {
+        if (t.id !== txId || !t.honorRecipients) return t;
+        const nextRecipients = t.honorRecipients.map((r) =>
+          r.id === recipientId ? { ...r, ...patch } : r
+        );
+        return {
+          ...t,
+          honorRecipients: nextRecipients,
+          pph: nextRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.pph) || 0)), 0),
+          ppn: nextRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.ppn) || 0)), 0),
+        };
+      }),
     }));
   };
 
@@ -1363,8 +1441,13 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                         <div className="text-[10px] text-slate-500">T{r.tahap}</div>
                       </td>
                       <td className="px-3 py-2 align-top">
-                        <div className="font-medium text-slate-900 leading-snug">
-                          {r.namaBarang}
+                        <div className="font-medium text-slate-900 leading-snug flex flex-wrap items-center gap-1.5">
+                          <span>{r.namaBarang}</span>
+                          {isHonorKodeKegiatan(r.kodeKegiatan) && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded">
+                              Honor 07.12
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
                           <span className="font-mono-num text-blue-900">{r.kodeAnggaran}</span> ·{' '}
@@ -1560,6 +1643,14 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   </div>
 
                   {/* Vendor / Penyedia */}
+                  {txIsHonorMode ? (
+                    <div className="md:col-span-2 flex items-end">
+                      <div className="w-full px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] text-indigo-900">
+                        <strong>Mode Khusus Honor (07.12.) aktif:</strong> nama penerima, rekening, bank, PPh, dan PPn diisi per orang pada tabel{' '}
+                        <strong>Daftar Penerima Honorarium</strong> di bawah.
+                      </div>
+                    </div>
+                  ) : (
                   <div className="md:col-span-2 space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="text-[11px] font-medium text-slate-600">
@@ -1609,6 +1700,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                       />
                     </div>
                   </div>
+                  )}
 
                   {showQuickVendor && (
                     <div className="md:col-span-4 grid grid-cols-1 md:grid-cols-6 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200">
@@ -1667,6 +1759,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   )}
 
                   {/* Rekening Penerima & Pajak untuk Standing Instruction */}
+                  {!txIsHonorMode && (
+                  <>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
                       Nama Bank Penerima (SI)
@@ -1717,6 +1811,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                       className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num text-right"
                     />
                   </div>
+                  </>
+                  )}
 
                   {/* Nomor PO khusus Pembelanjaan SIPLah */}
                   {isSiplah && (
@@ -1753,13 +1849,77 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                       placeholder={
                         isSiplah
                           ? 'Otomatis terisi dari Nomor PO & Nama Vendor...'
+                          : txIsHonorMode
+                          ? `Misal: Pembayaran Honorarium Bulan ${MONTH_NAMES[(txBulan || 1) - 1] || ''} ${school.tahun_anggaran}`
                           : 'Misal: Transfer pembayaran honor / operasional...'
                       }
                       className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
                     />
                   </div>
+
+                  {/* Mode Transaksi Khusus Honor (07.12.) Toggle */}
+                  <div className="md:col-span-4 pt-1 flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-indigo-950 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={txIsHonorMode}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setTxIsHonorMode(checked);
+                          if (checked) {
+                            setTxJenis(DEFAULT_JENIS_TRANSAKSI[0]); // Pembayaran Honor
+                          }
+                        }}
+                        className="rounded border-indigo-300 accent-indigo-700"
+                      />
+                      <span>
+                        Transaksi Khusus Honor (Kode Kegiatan 07.12.) — Daftar Penerima per Orang di SI
+                      </span>
+                    </label>
+                    {queueHasHonor0712 && !txIsHonorMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTxIsHonorMode(true);
+                          setTxJenis(DEFAULT_JENIS_TRANSAKSI[0]);
+                        }}
+                        className="text-[11px] font-semibold text-indigo-700 hover:underline"
+                      >
+                        Aktifkan Mode Honor 07.12 (Terdeteksi di item)
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
+
+              {/* Daftar Penerima Honorarium (Kode 07.12.) */}
+              {txIsHonorMode && (
+                <HonorRecipientsEditor
+                  recipients={txHonorRecipients}
+                  onChange={setTxHonorRecipients}
+                  honorEntries={honorEntries}
+                  previousTransactions={store.transactions}
+                  bulan={txBulan}
+                  tahunAnggaran={school.tahun_anggaran}
+                  defaultBank={effectiveSiSettings.namaBankPenerimaDefault || 'BJB'}
+                  targetItemTotal={queueTotal}
+                  onSyncItemsTotal={(newTotal) => {
+                    const qList = store.analysisQueue;
+                    if (qList.length === 1) {
+                      updateQueueItem(qList[0].key, { jumlahRealisasi: newTotal });
+                    } else if (qList.length > 1) {
+                      const firstKey = qList[0].key;
+                      const othersTotal = qList
+                        .slice(1)
+                        .reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0);
+                      updateQueueItem(firstKey, {
+                        jumlahRealisasi: Math.max(0, newTotal - othersTotal),
+                      });
+                    }
+                    showNotice(`Nominal item RKAS disamakan menjadi ${formatRupiah(newTotal)}.`);
+                  }}
+                />
+              )}
 
               {/* Queued Items Table */}
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -2064,6 +2224,11 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                         <td className="px-4 py-2.5">
                           <div className="font-medium text-slate-900 flex flex-wrap items-center gap-1.5">
                             <span>{tx.vendorNama}</span>
+                            {(tx.isHonorTransaction || (tx.honorRecipients && tx.honorRecipients.length > 0)) && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded">
+                                Honor 07.12
+                              </span>
+                            )}
                             {tx.nomorPo && (
                               <span className="px-1.5 py-0.5 text-[10px] font-mono-num font-semibold bg-amber-50 text-amber-900 border border-amber-200 rounded">
                                 PO: {tx.nomorPo}
@@ -2447,6 +2612,52 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                 </tbody>
               </table>
 
+              {viewingTx.honorRecipients && viewingTx.honorRecipients.length > 0 && (
+                <div className="pt-2 space-y-1.5">
+                  <div className="text-[11px] font-bold uppercase text-black">
+                    Daftar Penerima Honorarium (Kode Kegiatan 07.12.) — {viewingTx.honorRecipients.length} Orang
+                  </div>
+                  <table className="doc-table text-[10.5px]">
+                    <thead>
+                      <tr className="bg-white">
+                        <th className="px-2 py-1 text-center w-[28px]">No</th>
+                        <th className="px-2 py-1 text-left">Nama Penerima</th>
+                        <th className="px-2 py-1 text-left">Jabatan</th>
+                        <th className="px-2 py-1 text-left">Bank / Rekening</th>
+                        <th className="px-2 py-1 text-right whitespace-nowrap">Bruto (Rp)</th>
+                        <th className="px-2 py-1 text-right whitespace-nowrap">PPh/PPn (Rp)</th>
+                        <th className="px-2 py-1 text-right whitespace-nowrap">Netto (Rp)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {viewingTx.honorRecipients.map((rec, i) => {
+                        const tax = (Number(rec.pph) || 0) + (Number(rec.ppn) || 0);
+                        const netto = Math.max(0, (Number(rec.jumlahBruto) || 0) - tax);
+                        return (
+                          <tr key={rec.id} className="bg-white">
+                            <td className="px-2 py-1 text-center">{i + 1}</td>
+                            <td className="px-2 py-1 font-medium">{rec.nama}</td>
+                            <td className="px-2 py-1">{rec.jabatan || '-'}</td>
+                            <td className="px-2 py-1 font-mono-num">
+                              {rec.namaBank || 'BJB'} {rec.noRekening || '-'}
+                            </td>
+                            <td className="px-2 py-1 text-right font-mono-num whitespace-nowrap">
+                              {formatRupiah(rec.jumlahBruto)}
+                            </td>
+                            <td className="px-2 py-1 text-right font-mono-num whitespace-nowrap">
+                              {formatRupiah(tax)}
+                            </td>
+                            <td className="px-2 py-1 text-right font-mono-num font-semibold whitespace-nowrap">
+                              {formatRupiah(netto)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
               {viewingTx.items.some((i) => i.jumlahRealisasi > i.jumlahRencana) && (
                 <div className="flex items-center gap-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 no-print">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -2485,6 +2696,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
           docOverride={store.siDocOverrides?.[activeSiGroup.key]}
           onSaveOverride={(next) => handleSaveSiDocOverride(activeSiGroup.key, next)}
           onUpdateTransaction={handleUpdateTransactionSiFields}
+          onUpdateHonorRecipient={handleUpdateHonorRecipientSi}
           onOpenSettings={() => setShowSiSettings(true)}
           onClose={() => setViewingSiNoBukti(null)}
         />
@@ -2506,6 +2718,9 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
           transaction={editingTx}
           vendors={store.vendors}
           jenisOptions={allJenisTransaksi}
+          honorEntries={honorEntries}
+          previousTransactions={store.transactions}
+          tahunAnggaran={school.tahun_anggaran}
           onSave={handleSaveEditedTransaction}
           onClose={() => setEditingTx(null)}
         />

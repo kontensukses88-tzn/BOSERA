@@ -1,26 +1,41 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Save, Trash2, X } from 'lucide-react';
 import {
+  HonorRecipientEntry,
   REALISASI_KATEGORI_LIST,
   RealisasiKategori,
   RealisasiTransaction,
   RealisasiTransactionItem,
   RealisasiVendor,
 } from '../types/realisasi';
+import { HonorEntry } from '../types/rkas';
 import { MONTH_NAMES, MONTH_SHORT, formatRupiah } from '../utils/rkasMath';
 import { makeCategoryBadgeClass } from '../utils/realisasiCalc';
+import { HonorRecipientsEditor } from './HonorRecipientsEditor';
 
 interface EditRealisasiTransactionModalProps {
   transaction: RealisasiTransaction;
   vendors: RealisasiVendor[];
   jenisOptions: string[];
+  honorEntries?: HonorEntry[];
+  previousTransactions?: RealisasiTransaction[];
+  tahunAnggaran?: number;
   onSave: (updated: RealisasiTransaction) => void;
   onClose: () => void;
 }
 
 export const EditRealisasiTransactionModal: React.FC<
   EditRealisasiTransactionModalProps
-> = ({ transaction, vendors, jenisOptions, onSave, onClose }) => {
+> = ({
+  transaction,
+  vendors,
+  jenisOptions,
+  honorEntries = [],
+  previousTransactions = [],
+  tahunAnggaran = 2027,
+  onSave,
+  onClose,
+}) => {
   const [tanggal, setTanggal] = useState(transaction.tanggal);
   const [bulan, setBulan] = useState(transaction.bulan);
   const [noBukti, setNoBukti] = useState(transaction.noBukti);
@@ -42,6 +57,15 @@ export const EditRealisasiTransactionModal: React.FC<
   const [siKeterangan, setSiKeterangan] = useState(transaction.siKeterangan || '');
   const [items, setItems] = useState<RealisasiTransactionItem[]>(
     transaction.items.map((it) => ({ ...it }))
+  );
+  const [isHonorMode, setIsHonorMode] = useState<boolean>(
+    Boolean(
+      transaction.isHonorTransaction ||
+        (transaction.honorRecipients && transaction.honorRecipients.length > 0)
+    )
+  );
+  const [honorRecipients, setHonorRecipients] = useState<HonorRecipientEntry[]>(
+    (transaction.honorRecipients || []).map((r) => ({ ...r }))
   );
   const [error, setError] = useState('');
 
@@ -105,8 +129,12 @@ export const EditRealisasiTransactionModal: React.FC<
     () => items.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0),
     [items]
   );
-  const totalPph = Math.max(0, Math.round(Number(pph) || 0));
-  const totalPpn = Math.max(0, Math.round(Number(ppn) || 0));
+  const totalPph = isHonorMode && honorRecipients.length > 0
+    ? honorRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.pph) || 0)), 0)
+    : Math.max(0, Math.round(Number(pph) || 0));
+  const totalPpn = isHonorMode && honorRecipients.length > 0
+    ? honorRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.ppn) || 0)), 0)
+    : Math.max(0, Math.round(Number(ppn) || 0));
   const totalNetto = Math.max(0, totalBruto - totalPph - totalPpn);
 
   const updateItem = (
@@ -144,7 +172,21 @@ export const EditRealisasiTransactionModal: React.FC<
       setError('No. Bukti wajib diisi.');
       return;
     }
-    if (!activeVendorName) {
+
+    const validRecipients = isHonorMode
+      ? honorRecipients.filter((r) => r.nama.trim() && (Number(r.jumlahBruto) || 0) > 0)
+      : [];
+
+    if (isHonorMode && validRecipients.length === 0) {
+      setError('Tambahkan minimal 1 penerima honor dengan nama dan nominal Bruto > Rp 0.');
+      return;
+    }
+
+    const finalVendorNama = isHonorMode
+      ? `Daftar Penerima Honor (${validRecipients.length} orang)`
+      : activeVendorName;
+
+    if (!finalVendorNama) {
       setError('Pilih vendor atau ketik nama vendor penerima.');
       return;
     }
@@ -162,14 +204,14 @@ export const EditRealisasiTransactionModal: React.FC<
     let finalKeterangan = keterangan.trim();
     if (isSiplah) {
       const hasPo = finalKeterangan.toLowerCase().includes(cleanPo.toLowerCase());
-      const hasVendor = finalKeterangan.toLowerCase().includes(activeVendorName.toLowerCase());
+      const hasVendor = finalKeterangan.toLowerCase().includes(finalVendorNama.toLowerCase());
       if (!hasPo || !hasVendor) {
-        const autoLine = `Pembelanjaan SIPLah - PO: ${cleanPo} - ${activeVendorName}`;
+        const autoLine = `Pembelanjaan SIPLah - PO: ${cleanPo} - ${finalVendorNama}`;
         finalKeterangan = finalKeterangan ? `${autoLine} | ${finalKeterangan}` : autoLine;
       }
     }
 
-    const pickedVendor = vendors.find((v) => v.id === vendorId);
+    const pickedVendor = isHonorMode ? undefined : vendors.find((v) => v.id === vendorId);
     onSave({
       ...transaction,
       tanggal: tanggal || transaction.tanggal,
@@ -177,14 +219,20 @@ export const EditRealisasiTransactionModal: React.FC<
       noBukti: cleanNoBukti,
       jenisTransaksi: jenisTransaksi.trim() || transaction.jenisTransaksi,
       vendorId: pickedVendor?.id || '',
-      vendorNama: activeVendorName,
-      namaBank: namaBank.trim() || pickedVendor?.namaBank || 'BJB',
-      noRekeningPenerima: noRekeningPenerima.trim(),
+      vendorNama: finalVendorNama,
+      namaBank: isHonorMode ? '' : namaBank.trim() || pickedVendor?.namaBank || 'BJB',
+      noRekeningPenerima: isHonorMode ? '' : noRekeningPenerima.trim(),
       nomorPo: isSiplah ? cleanPo : undefined,
-      pph: totalPph,
-      ppn: totalPpn,
+      pph: isHonorMode
+        ? validRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.pph) || 0)), 0)
+        : totalPph,
+      ppn: isHonorMode
+        ? validRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.ppn) || 0)), 0)
+        : totalPpn,
       keterangan: finalKeterangan,
       siKeterangan: siKeterangan.trim() || undefined,
+      isHonorTransaction: isHonorMode || undefined,
+      honorRecipients: isHonorMode ? validRecipients : undefined,
       items: validItems,
       totalRealisasi: validItems.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0),
     });
@@ -411,7 +459,46 @@ export const EditRealisasiTransactionModal: React.FC<
                 className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
               />
             </div>
+
+            <div className="md:col-span-4 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-indigo-900 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={isHonorMode}
+                  onChange={(e) => setIsHonorMode(e.target.checked)}
+                  className="rounded border-indigo-300 accent-indigo-700"
+                />
+                <span>Mode Transaksi Khusus Honor (Kode Kegiatan 07.12.) — Daftar Penerima per Orang di SI</span>
+              </label>
+            </div>
           </div>
+
+          {isHonorMode && (
+            <HonorRecipientsEditor
+              recipients={honorRecipients}
+              onChange={setHonorRecipients}
+              honorEntries={honorEntries}
+              previousTransactions={previousTransactions}
+              bulan={bulan}
+              tahunAnggaran={tahunAnggaran}
+              defaultBank={namaBank || 'BJB'}
+              targetItemTotal={totalBruto}
+              onSyncItemsTotal={(newTotal) => {
+                if (items.length === 1) {
+                  updateItem(items[0].key, { jumlahRealisasi: newTotal });
+                } else if (items.length > 1) {
+                  const firstKey = items[0].key;
+                  const othersTotal = items
+                    .slice(1)
+                    .reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0);
+                  updateItem(firstKey, {
+                    jumlahRealisasi: Math.max(0, newTotal - othersTotal),
+                  });
+                }
+              }}
+              compact
+            />
+          )}
 
           {/* Items Table */}
           <div className="border border-slate-200 rounded-lg overflow-hidden">

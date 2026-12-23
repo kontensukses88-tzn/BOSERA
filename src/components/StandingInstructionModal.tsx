@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Pencil, Printer, Settings, X } from 'lucide-react';
 import {
+  HonorRecipientEntry,
   RealisasiTransaction,
   RealisasiVendor,
   StandingInstructionDocOverride,
   StandingInstructionSettings,
 } from '../types/realisasi';
+import { MONTH_NAMES } from '../utils/rkasMath';
 import { formatAngkaId, formatTanggalIndo, terbilangRupiah } from '../utils/terbilang';
 import { KabupatenLogo } from './dokumen/KabupatenLogo';
 
@@ -25,6 +27,16 @@ interface StandingInstructionModalProps {
       >
     >
   ) => void;
+  onUpdateHonorRecipient?: (
+    txId: string,
+    recipientId: string,
+    patch: Partial<
+      Pick<
+        HonorRecipientEntry,
+        'noRekening' | 'namaBank' | 'pph' | 'ppn' | 'keterangan'
+      >
+    >
+  ) => void;
   onOpenSettings: () => void;
   onClose: () => void;
 }
@@ -37,6 +49,7 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
   docOverride,
   onSaveOverride,
   onUpdateTransaction,
+  onUpdateHonorRecipient,
   onOpenSettings,
   onClose,
 }) => {
@@ -53,22 +66,86 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
     [transactions]
   );
 
+  const hasHonorRows = useMemo(
+    () => orderedTxs.some((t) => t.honorRecipients && t.honorRecipients.length > 0),
+    [orderedTxs]
+  );
+
   const defaultDate = orderedTxs[0]?.tanggal || new Date().toISOString().slice(0, 10);
-  const defaultTujuan =
-    settings.tujuanPenggunaanDefault?.trim() ||
-    Array.from(new Set(orderedTxs.map((t) => t.jenisTransaksi))).join(' / ') ||
-    'Pembayaran Belanja Sekolah';
+  const firstBulan = orderedTxs[0]?.bulan || 1;
+  const firstTahun = (defaultDate || '').slice(0, 4) || '';
+  const defaultTujuan = hasHonorRows
+    ? `Pembayaran Honorarium Bulan ${MONTH_NAMES[firstBulan - 1] || ''} ${firstTahun} (Kode 07.12.)`.replace(
+        /\s+/g,
+        ' '
+      ).trim()
+    : settings.tujuanPenggunaanDefault?.trim() ||
+      Array.from(new Set(orderedTxs.map((t) => t.jenisTransaksi))).join(' / ') ||
+      'Pembayaran Belanja Sekolah';
   const defaultNomorSurat = noBukti;
 
   const nomorSurat = docOverride?.nomorSurat ?? defaultNomorSurat;
-  const lampiran = docOverride?.lampiran ?? settings.lampiran ?? '-';
-  const perihal = docOverride?.perihal ?? settings.perihal ?? 'Permohonan Pemindah Bukuan';
+  const lampiran =
+    docOverride?.lampiran ??
+    (hasHonorRows && (!settings.lampiran || settings.lampiran === '-')
+      ? 'Daftar Nominatif Honorarium (07.12.)'
+      : settings.lampiran ?? '-');
+  const perihal =
+    docOverride?.perihal ??
+    (hasHonorRows
+      ? 'Permohonan Pemindah Bukuan Honorarium'
+      : settings.perihal ?? 'Permohonan Pemindah Bukuan');
   const tujuanPenggunaan = docOverride?.tujuanPenggunaan ?? defaultTujuan;
   const tanggalSurat = docOverride?.tanggalSurat ?? defaultDate;
   const kotaSurat = docOverride?.kotaSurat ?? settings.kotaSurat ?? settings.kecamatan ?? '';
 
   const rows = useMemo(() => {
-    return orderedTxs.map((tx) => {
+    const out: Array<{
+      rowKey: string;
+      tx: RealisasiTransaction;
+      recipientId?: string;
+      penerima: string;
+      subPenerima?: string;
+      rekening: string;
+      namaBank: string;
+      pph: number;
+      ppn: number;
+      bruto: number;
+      netto: number;
+      ket: string;
+      rawKetValue: string;
+    }> = [];
+
+    for (const tx of orderedTxs) {
+      if (tx.honorRecipients && tx.honorRecipients.length > 0) {
+        const txMonth = MONTH_NAMES[(tx.bulan || 1) - 1] || '';
+        const txYear = (tx.tanggal || '').slice(0, 4);
+        for (const rec of tx.honorRecipients) {
+          const pph = Math.max(0, Math.round(Number(rec.pph) || 0));
+          const ppn = Math.max(0, Math.round(Number(rec.ppn) || 0));
+          const bruto = Math.max(0, Math.round(Number(rec.jumlahBruto) || 0));
+          const netto = Math.max(0, bruto - pph - ppn);
+          const defaultKet = `Honorarium ${rec.jabatan || 'Tendik'} Bln ${txMonth} ${txYear}`.trim();
+          const ket = (rec.keterangan || '').trim() || defaultKet;
+          out.push({
+            rowKey: `${tx.id}__${rec.id}`,
+            tx,
+            recipientId: rec.id,
+            penerima: rec.nama || '-',
+            subPenerima: rec.jabatan || undefined,
+            rekening: (rec.noRekening || '').trim(),
+            namaBank: (rec.namaBank || 'BJB').trim() || 'BJB',
+            pph,
+            ppn,
+            bruto,
+            netto,
+            ket,
+            rawKetValue: rec.keterangan ?? ket,
+          });
+        }
+        continue;
+      }
+
       const vendor = vendorMap.get(tx.vendorId);
       const rekening = (tx.noRekeningPenerima ?? vendor?.rekening ?? '').trim();
       const namaBank = (tx.namaBank ?? vendor?.namaBank ?? 'BJB').trim() || 'BJB';
@@ -89,7 +166,8 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
           : [tx.jenisTransaksi, tx.items.map((i) => i.namaBarang).slice(0, 2).join(', ')]
               .filter(Boolean)
               .join(' '));
-      return {
+      out.push({
+        rowKey: tx.id,
         tx,
         penerima: tx.vendorNama,
         rekening,
@@ -99,9 +177,11 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
         bruto,
         netto,
         ket,
-      };
-    });
-  }, [orderedTxs, vendorMap, settings.namaBankPenerimaDefault]);
+        rawKetValue: tx.siKeterangan ?? ket,
+      });
+    }
+    return out;
+  }, [orderedTxs, vendorMap]);
 
   const totalPph = rows.reduce((a, b) => a + b.pph, 0);
   const totalPpn = rows.reduce((a, b) => a + b.ppn, 0);
@@ -122,8 +202,10 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
               Standing Instruction — No. Bukti: {noBukti}
             </div>
             <div className="text-[11px] text-slate-500">
-              {rows.length} transaksi digabung otomatis dalam 1 surat pemindahbukuan · Total Netto: Rp{' '}
-              {formatAngkaId(totalNetto)}
+              {hasHonorRows
+                ? `Format Khusus Honor (07.12.) · ${rows.length} penerima transfer`
+                : `${rows.length} transaksi digabung otomatis dalam 1 surat pemindahbukuan`}{' '}
+              · Total Netto: Rp {formatAngkaId(totalNetto)}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -263,70 +345,102 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {rows.map((r) => (
-                    <tr key={r.tx.id}>
-                      <td className="px-2 py-1 font-medium text-slate-800">{r.penerima}</td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="text"
-                          value={r.rekening}
-                          onChange={(e) =>
-                            onUpdateTransaction(r.tx.id, {
-                              noRekeningPenerima: e.target.value,
-                            })
-                          }
-                          placeholder="No. rekening..."
-                          className="w-full h-6 px-1.5 border border-slate-300 rounded font-mono-num"
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="text"
-                          value={r.namaBank}
-                          onChange={(e) =>
-                            onUpdateTransaction(r.tx.id, { namaBank: e.target.value })
-                          }
-                          className="w-full h-6 px-1.5 border border-slate-300 rounded"
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="number"
-                          min={0}
-                          value={r.pph || 0}
-                          onChange={(e) =>
-                            onUpdateTransaction(r.tx.id, {
-                              pph: Math.max(0, Number(e.target.value) || 0),
-                            })
-                          }
-                          className="w-full h-6 px-1.5 border border-slate-300 rounded text-right font-mono-num"
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="number"
-                          min={0}
-                          value={r.ppn || 0}
-                          onChange={(e) =>
-                            onUpdateTransaction(r.tx.id, {
-                              ppn: Math.max(0, Number(e.target.value) || 0),
-                            })
-                          }
-                          className="w-full h-6 px-1.5 border border-slate-300 rounded text-right font-mono-num"
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="text"
-                          value={r.tx.siKeterangan ?? r.ket}
-                          onChange={(e) =>
-                            onUpdateTransaction(r.tx.id, { siKeterangan: e.target.value })
-                          }
-                          className="w-full h-6 px-1.5 border border-slate-300 rounded"
-                        />
-                      </td>
-                    </tr>
-                  ))}
+                  {rows.map((r) => {
+                    const isRec = Boolean(r.recipientId && onUpdateHonorRecipient);
+                    return (
+                      <tr key={r.rowKey}>
+                        <td className="px-2 py-1">
+                          <div className="font-medium text-slate-800">{r.penerima}</div>
+                          {r.subPenerima && (
+                            <div className="text-[10px] text-indigo-700">{r.subPenerima}</div>
+                          )}
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="text"
+                            value={r.rekening}
+                            onChange={(e) => {
+                              if (isRec) {
+                                onUpdateHonorRecipient!(r.tx.id, r.recipientId!, {
+                                  noRekening: e.target.value,
+                                });
+                              } else {
+                                onUpdateTransaction(r.tx.id, {
+                                  noRekeningPenerima: e.target.value,
+                                });
+                              }
+                            }}
+                            placeholder="No. rekening..."
+                            className="w-full h-6 px-1.5 border border-slate-300 rounded font-mono-num"
+                          />
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="text"
+                            value={r.namaBank}
+                            onChange={(e) => {
+                              if (isRec) {
+                                onUpdateHonorRecipient!(r.tx.id, r.recipientId!, {
+                                  namaBank: e.target.value,
+                                });
+                              } else {
+                                onUpdateTransaction(r.tx.id, { namaBank: e.target.value });
+                              }
+                            }}
+                            className="w-full h-6 px-1.5 border border-slate-300 rounded"
+                          />
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="number"
+                            min={0}
+                            value={r.pph || 0}
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0);
+                              if (isRec) {
+                                onUpdateHonorRecipient!(r.tx.id, r.recipientId!, { pph: val });
+                              } else {
+                                onUpdateTransaction(r.tx.id, { pph: val });
+                              }
+                            }}
+                            className="w-full h-6 px-1.5 border border-slate-300 rounded text-right font-mono-num"
+                          />
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="number"
+                            min={0}
+                            value={r.ppn || 0}
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0);
+                              if (isRec) {
+                                onUpdateHonorRecipient!(r.tx.id, r.recipientId!, { ppn: val });
+                              } else {
+                                onUpdateTransaction(r.tx.id, { ppn: val });
+                              }
+                            }}
+                            className="w-full h-6 px-1.5 border border-slate-300 rounded text-right font-mono-num"
+                          />
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="text"
+                            value={r.rawKetValue}
+                            onChange={(e) => {
+                              if (isRec) {
+                                onUpdateHonorRecipient!(r.tx.id, r.recipientId!, {
+                                  keterangan: e.target.value,
+                                });
+                              } else {
+                                onUpdateTransaction(r.tx.id, { siKeterangan: e.target.value });
+                              }
+                            }}
+                            className="w-full h-6 px-1.5 border border-slate-300 rounded"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -497,9 +611,14 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
               </thead>
               <tbody>
                 {rows.map((r, idx) => (
-                  <tr key={r.tx.id}>
+                  <tr key={r.rowKey}>
                     <td className="border border-black px-1 py-1.5 text-center">{idx + 1}</td>
-                    <td className="border border-black px-1.5 py-1.5">{r.penerima}</td>
+                    <td className="border border-black px-1.5 py-1.5 leading-tight">
+                      <div className={r.subPenerima ? 'font-semibold' : ''}>{r.penerima}</div>
+                      {r.subPenerima && (
+                        <div className="text-[7.5pt] text-slate-700">{r.subPenerima}</div>
+                      )}
+                    </td>
                     <td className="border border-black px-1.5 py-1.5 text-center font-mono-num">
                       {r.rekening || '-'}
                     </td>
@@ -575,6 +694,12 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
                 akibat apapun yang akan timbul dari pelaksanaan pemindahbukuan dan transfer
                 berdasarkan Standing Instruction ini menjadi tanggung jawab kami.
               </p>
+              {hasHonorRows && (
+                <p className="mt-1.5 text-[8.2pt] italic">
+                  *) Dilampirkan Daftar Nominatif Penerima Honorarium sebanyak {rows.length}{' '}
+                  penerima (Kode Kegiatan 07.12.) sesuai RKAS Tahun Anggaran {firstTahun || '-'}.
+                </p>
+              )}
             </div>
 
             {/* TANDA TANGAN */}

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  FileUp,
   MessageSquareText,
   MessageSquareWarning,
   Pencil,
@@ -81,6 +82,7 @@ interface RkasWorksheetProps {
   analysisCategoryFilter?: AnalysisCategoryId | 'ALL';
   onAnalysisCategoryFilterChange?: (cat: AnalysisCategoryId | 'ALL') => void;
   onOpenAddModal: () => void;
+  onOpenImportPdf?: () => void;
   onUpdateItem: (itemId: string, updater: (prev: BudgetItem) => BudgetItem, immediate?: boolean) => void;
   onDeleteItem: (itemId: string) => Promise<void>;
   onResetWorksheet: (mode: WorksheetResetMode) => Promise<void>;
@@ -138,6 +140,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   analysisCategoryFilter = 'ALL',
   onAnalysisCategoryFilterChange,
   onOpenAddModal,
+  onOpenImportPdf,
   onUpdateItem,
   onDeleteItem,
   onResetWorksheet,
@@ -970,6 +973,18 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                       ? 'Simpan Sheet*'
                       : 'Simpan Sheet'}
                   </span>
+                </button>
+              )}
+
+              {onOpenImportPdf && (
+                <button
+                  type="button"
+                  title="Impor Kertas Kerja dari PDF Resmi ARKAS (Per Bulan)"
+                  onClick={onOpenImportPdf}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-semibold text-cyan-800 bg-cyan-50 border border-cyan-300 rounded-md hover:bg-cyan-100 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <FileUp className="w-3.5 h-3.5" />
+                  <span>Impor PDF</span>
                 </button>
               )}
 

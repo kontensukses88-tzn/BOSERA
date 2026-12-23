@@ -37,12 +37,18 @@ import { RaporPendidikanView } from './components/RaporPendidikanView';
 import { ArkasCopyAssistantView } from './components/ArkasCopyAssistantView';
 import { RealisasiAnggaranView } from './components/RealisasiAnggaranView';
 import { DashboardView } from './components/DashboardView';
+import { ImportArkasPdfModal } from './components/ImportArkasPdfModal';
 import { RkasWorksheet } from './components/RkasWorksheet';
 import { SheetsSyncModal } from './components/SheetsSyncModal';
 import { useRkasStore } from './hooks/useRkasStore';
 import { useRaporPbd } from './hooks/useRaporPbd';
 import { BudgetItem, UserRole } from './types/rkas';
-import { applyDistribution } from './utils/rkasMath';
+import { applyDistribution, formatRupiah, MONTH_SHORT } from './utils/rkasMath';
+import {
+  ArkasImportMode,
+  ParsedArkasPdfDocument,
+  mergeArkasPdfsIntoBudgetItems,
+} from './utils/arkasPdfParser';
 import { AnalysisCategoryId } from './utils/rkasAnalysis';
 import { filterDefaultCatalog } from './data/refRekeningBarang';
 
@@ -255,6 +261,7 @@ export default function App() {
   const [worksheetSearch, setWorksheetSearch] = useState<string>('');
   const [worksheetCategory, setWorksheetCategory] = useState<AnalysisCategoryId | 'ALL'>('ALL');
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [importPdfOpen, setImportPdfOpen] = useState(false);
   const [addPreset, setAddPreset] = useState<AddItemPreset | null>(null);
   const [quickDistItem, setQuickDistItem] = useState<BudgetItem | null>(null);
   const [sheetsModalOpen, setSheetsModalOpen] = useState(false);
@@ -326,6 +333,51 @@ export default function App() {
       };
     }
     return handleManualSave();
+  };
+
+  const handleConfirmImportArkasPdf = async ({
+    docs,
+    mode,
+    syncSchoolInfo,
+  }: {
+    docs: ParsedArkasPdfDocument[];
+    mode: ArkasImportMode;
+    syncSchoolInfo: boolean;
+  }) => {
+    if (!school) return;
+    const result = mergeArkasPdfsIntoBudgetItems({
+      docs,
+      existingItems: items,
+      mode,
+      kegiatanList: mergedKegiatanList,
+      catalogRefs: combinedCatalogForPbd,
+      schoolId: school.id,
+      ownerUid: school.ownerUid,
+      defaultSumberDana: school.sumber_dana || 'BOSP Reguler',
+    });
+
+    await setBudgetItemsDirectly(result.nextItems);
+
+    if (syncSchoolInfo) {
+      const metaDoc = docs.find((d) => d.namaSekolah || d.npsn || d.tahunAnggaran || d.sumberDana);
+      if (metaDoc) {
+        const nextSumber = metaDoc.sumberDana?.trim() || school.sumber_dana;
+        await updateSchoolProfile({
+          ...school,
+          nama_sekolah: metaDoc.namaSekolah || school.nama_sekolah,
+          npsn: metaDoc.npsn || school.npsn,
+          tahun_anggaran: metaDoc.tahunAnggaran || school.tahun_anggaran,
+          sumber_dana: nextSumber,
+        });
+      }
+    }
+
+    const monthLabels = result.monthsTouched.map((m) => MONTH_SHORT[m - 1]).join(', ');
+    setSaveFeedback({
+      ok: true,
+      text: `Impor PDF ARKAS selesai (${monthLabels}): ${result.importedRowCount} baris diproses (+${result.addedCount} item baru, ${result.updatedItemCount} diperbarui) · Total ${formatRupiah(result.totalImportedNominal)}.`,
+    });
+    setTimeout(() => setSaveFeedback(null), 6500);
   };
 
   const handleRequestLockBudget = () => {
@@ -728,6 +780,7 @@ export default function App() {
                 setAddPreset(null);
                 setAddModalOpen(true);
               }}
+              onOpenImportPdf={() => setImportPdfOpen(true)}
               onUpdateItem={updateBudgetItem}
               onDeleteItem={(itemId) => {
                 const target = items.find((i) => i.id === itemId);
@@ -924,6 +977,7 @@ export default function App() {
             <RealisasiAnggaranView
               school={school}
               items={items}
+              honorEntries={honorEntries}
               lockedSnapshot={lockedSnapshot}
               isLocked={school.status_pengesahan === 'disetujui'}
               activeSumberDana={activeSumberDana}
@@ -951,6 +1005,16 @@ export default function App() {
         initialPreset={addPreset}
         onConfirmAdd={addBudgetItem}
         onConfirmAddBatch={addBudgetItemsBatch}
+      />
+
+      <ImportArkasPdfModal
+        open={importPdfOpen}
+        existingItemCount={items.length}
+        defaultSumberDana={school.sumber_dana || 'BOSP Reguler'}
+        schoolName={school.nama_sekolah}
+        schoolNpsn={school.npsn}
+        onClose={() => setImportPdfOpen(false)}
+        onConfirmImport={handleConfirmImportArkasPdf}
       />
 
       <QuickDistributePopover

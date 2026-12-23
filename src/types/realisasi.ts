@@ -46,6 +46,24 @@ export interface RealisasiLockedSnapshot {
   items: BudgetItem[];
 }
 
+export interface HonorRecipientEntry {
+  id: string;
+  nama: string;
+  jabatan: string;
+  nuptk?: string;
+  namaBank: string;
+  noRekening: string;
+  jumlahBruto: number;
+  pph: number;
+  ppn: number;
+  keterangan?: string;
+}
+
+export function isHonorKodeKegiatan(kode?: string): boolean {
+  if (!kode) return false;
+  return kode.replace(/\s+/g, '').startsWith('07.12');
+}
+
 export interface RealisasiAnalysisDraftItem {
   key: string; // `${itemId}__${bulan}`
   itemId: string;
@@ -54,6 +72,7 @@ export interface RealisasiAnalysisDraftItem {
   uraianKegiatan: string;
   uraianCustom: string;
   kodeAnggaran: string;
+  kodeKegiatan?: string;
   kodeRekening: string;
   sumberDana: string;
   kategori: RealisasiKategori;
@@ -72,6 +91,7 @@ export interface RealisasiTransactionItem {
   uraianKegiatan: string;
   uraianCustom: string;
   kodeAnggaran: string;
+  kodeKegiatan?: string;
   kodeRekening: string;
   sumberDana: string;
   kategori: RealisasiKategori;
@@ -97,6 +117,8 @@ export interface RealisasiTransaction {
   pph?: number;
   ppn?: number;
   siKeterangan?: string;
+  isHonorTransaction?: boolean;
+  honorRecipients?: HonorRecipientEntry[];
   items: RealisasiTransactionItem[];
   totalRealisasi: number;
   createdAt: string;

@@ -14,6 +14,7 @@ import {
   UlanganEntry,
 } from '../types/rkas';
 import {
+  HonorRecipientEntry,
   PenerimaanDanaEntry,
   RealisasiAnalysisDraftItem,
   RealisasiKategori,
@@ -585,6 +586,16 @@ export function serializeRealisasiMetaRows(
     if (itemsJson.length > MAX_META_CELL_CHARS) {
       pushChunkedMetaRows(rows, `tx_items__${tx.id}`, itemsJson);
     }
+    if (tx.isHonorTransaction || (tx.honorRecipients && tx.honorRecipients.length > 0)) {
+      pushChunkedMetaRows(
+        rows,
+        `honor_tx_meta__${tx.id}`,
+        JSON.stringify({
+          isHonorTransaction: Boolean(tx.isHonorTransaction),
+          honorRecipients: tx.honorRecipients || [],
+        })
+      );
+    }
   }
   return rows;
 }
@@ -903,8 +914,13 @@ export function parseTabsToFullData(
         : parsedItems && typeof parsedItems === 'object' && parsedItems.__metaRef
         ? safeJsonParse<RealisasiTransactionItem[]>(metaRawMap.get(parsedItems.__metaRef), [])
         : [];
+      const txId = stripLeadingApostrophe(r[0]);
+      const honorMeta = safeJsonParse<{
+        isHonorTransaction?: boolean;
+        honorRecipients?: HonorRecipientEntry[];
+      } | null>(metaRawMap.get(`honor_tx_meta__${txId}`), null);
       return {
-        id: stripLeadingApostrophe(r[0]),
+        id: txId,
         tanggal: stripLeadingApostrophe(r[1]),
         bulan: Math.min(12, Math.max(1, Number(r[2]) || 1)),
         noBukti: stripLeadingApostrophe(r[3]),
@@ -920,6 +936,11 @@ export function parseTabsToFullData(
         keterangan: stripLeadingApostrophe(r[13]),
         siKeterangan: stripLeadingApostrophe(r[14]),
         createdAt: stripLeadingApostrophe(r[15]),
+        isHonorTransaction: honorMeta?.isHonorTransaction || undefined,
+        honorRecipients:
+          honorMeta?.honorRecipients && honorMeta.honorRecipients.length > 0
+            ? honorMeta.honorRecipients
+            : undefined,
         items: resolvedItems,
       };
     });
