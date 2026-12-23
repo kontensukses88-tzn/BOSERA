@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ChevronsUpDown,
   Copy,
   FileUp,
   MessageSquareText,
@@ -168,6 +169,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   });
   const [monitorMonth, setMonitorMonth] = useState<number | null>(null);
   const [collapsedNodes, setCollapsedNodes] = useState<Record<string, boolean>>({});
+  const [collapseMenuOpen, setCollapseMenuOpen] = useState(false);
   const [resetMenuOpen, setResetMenuOpen] = useState(false);
   const [confirmResetMode, setConfirmResetMode] = useState<WorksheetResetMode | null>(null);
   const [processingReset, setProcessingReset] = useState(false);
@@ -432,6 +434,45 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   const toggleNode = (key: string) => {
     setCollapsedNodes((prev) => ({ ...prev, [key]: !prev[key] }));
   };
+
+  const expandAllNodes = () => {
+    setCollapsedNodes({});
+  };
+
+  const collapseAllSnp = () => {
+    const next: Record<string, boolean> = {};
+    for (const snp of hierarchy) {
+      next[`snp_${snp.kode}`] = true;
+    }
+    setCollapsedNodes(next);
+  };
+
+  const collapseAllKomponen = () => {
+    const next: Record<string, boolean> = {};
+    for (const snp of hierarchy) {
+      for (const komp of snp.komponens.values()) {
+        next[`komp_${komp.kode}`] = true;
+      }
+    }
+    setCollapsedNodes(next);
+  };
+
+  const collapseAllKegiatan = () => {
+    const next: Record<string, boolean> = {};
+    for (const snp of hierarchy) {
+      for (const komp of snp.komponens.values()) {
+        for (const keg of komp.kegiatans.values()) {
+          next[`keg_${keg.kode}`] = true;
+        }
+      }
+    }
+    setCollapsedNodes(next);
+  };
+
+  const collapsedCount = useMemo(
+    () => Object.values(collapsedNodes).filter(Boolean).length,
+    [collapsedNodes]
+  );
 
   const getMonthEffectiveVol = (entry?: MonthEntry): number => {
     if (!entry) return 0;
@@ -869,6 +910,134 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                 {tab.label}
               </button>
             ))}
+          </div>
+
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              disabled={hierarchy.length === 0}
+              title="Buka atau tutup baris per SNP, Kode Program, atau Kegiatan"
+              onClick={() => setCollapseMenuOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap disabled:opacity-40 ${
+                collapsedCount > 0
+                  ? 'bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <ChevronsUpDown className="w-3.5 h-3.5" />
+              <span>Baris</span>
+              {collapsedCount > 0 && (
+                <span className="px-1 py-px text-[10px] font-mono-num rounded bg-blue-200/80 text-blue-950">
+                  {collapsedCount}
+                </span>
+              )}
+              <ChevronDown className="w-3 h-3" />
+            </button>
+
+            {collapseMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-50"
+                  onClick={() => setCollapseMenuOpen(false)}
+                  aria-hidden="true"
+                />
+                <div className="absolute left-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-xl z-[60] py-1.5 text-xs">
+                  <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500 border-b border-slate-100">
+                    Buka / Tutup Baris Hierarki
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      expandAllNodes();
+                      setCollapseMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-800"
+                  >
+                    <div className="font-medium">Buka Semua Baris</div>
+                    <div className="text-[11px] text-slate-500">
+                      Tampilkan seluruh SNP, program, kegiatan &amp; barang
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      collapseAllSnp();
+                      setCollapseMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-blue-50 text-blue-950"
+                  >
+                    <div className="font-medium">Tutup per SNP</div>
+                    <div className="text-[11px] text-slate-500">
+                      Hanya tampilkan baris utama SNP ({hierarchy.length} SNP)
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      collapseAllKomponen();
+                      setCollapseMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-sky-50 text-slate-900"
+                  >
+                    <div className="font-medium">Tutup per Kode Program</div>
+                    <div className="text-[11px] text-slate-500">
+                      Buka SNP, sembunyikan rincian di dalam program
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      collapseAllKegiatan();
+                      setCollapseMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-emerald-50 text-emerald-950"
+                  >
+                    <div className="font-medium">Tutup per Kode Kegiatan</div>
+                    <div className="text-[11px] text-slate-500">
+                      Tampilkan sampai kegiatan, sembunyikan barang
+                    </div>
+                  </button>
+
+                  {hierarchy.length > 0 && (
+                    <div className="mt-1 pt-1.5 border-t border-slate-100">
+                      <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        Buka / Tutup SNP Tertentu
+                      </div>
+                      <div className="max-h-48 overflow-y-auto px-1.5 space-y-0.5">
+                        {hierarchy.map((snp) => {
+                          const key = `snp_${snp.kode}`;
+                          const isClosed = !!collapsedNodes[key];
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => toggleNode(key)}
+                              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-slate-50 text-left"
+                            >
+                              <span className="truncate text-[11px] text-slate-700">
+                                <span className="font-mono-num font-semibold text-blue-900 mr-1">
+                                  {snp.kode}
+                                </span>
+                                {snp.nama}
+                              </span>
+                              <span
+                                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                                  isClosed
+                                    ? 'bg-slate-200 text-slate-700'
+                                    : 'bg-blue-100 text-blue-900'
+                                }`}
+                              >
+                                {isClosed ? 'Tertutup' : 'Terbuka'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -1334,8 +1503,17 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                           <span>{snp.kode}</span>
                         </button>
                       </td>
-                      <td className="sticky left-[155px] z-20 bg-blue-900 px-3 py-2 border-r border-blue-800">
-                        SNP: {snp.nama}
+                      <td
+                        onClick={() => toggleNode(snpKey)}
+                        title={snpCollapsed ? 'Klik untuk membuka SNP ini' : 'Klik untuk menutup SNP ini'}
+                        className="sticky left-[155px] z-20 bg-blue-900 px-3 py-2 border-r border-blue-800 cursor-pointer hover:bg-blue-800 transition-colors"
+                      >
+                        <span>SNP: {snp.nama}</span>
+                        {snpCollapsed && (
+                          <span className="ml-2 text-[10px] font-normal text-blue-200">
+                            ({snp.komponens.size} program)
+                          </span>
+                        )}
                       </td>
                       <td className="sticky left-[430px] z-20 bg-blue-900 px-3 py-2 text-right font-mono-num border-r-2 border-blue-800">
                         {formatRupiah(snp.tot)}
@@ -1374,8 +1552,17 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                     <span>{komp.kode}</span>
                                   </button>
                                 </td>
-                                <td className="sticky left-[155px] z-20 bg-blue-200 px-3 py-1.5 border-r border-blue-300">
-                                  {komp.nama}
+                                <td
+                                  onClick={() => toggleNode(kompKey)}
+                                  title={kompCollapsed ? 'Klik untuk membuka program ini' : 'Klik untuk menutup program ini'}
+                                  className="sticky left-[155px] z-20 bg-blue-200 px-3 py-1.5 border-r border-blue-300 cursor-pointer hover:bg-blue-300/70 transition-colors"
+                                >
+                                  <span>{komp.nama}</span>
+                                  {kompCollapsed && (
+                                    <span className="ml-2 text-[10px] font-normal text-slate-600">
+                                      ({komp.kegiatans.size} kegiatan)
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="sticky left-[430px] z-20 bg-blue-200 px-3 py-1.5 text-right font-mono-num border-r-2 border-blue-300">
                                   {formatRupiah(komp.tot)}
@@ -1435,9 +1622,18 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                               </span>
                                             </button>
                                           </td>
-                                          <td className={`sticky left-[155px] z-20 ${kegBg} px-3 py-1.5 border-r ${kegBorder}`}>
+                                          <td
+                                            onClick={() => toggleNode(kegKey)}
+                                            title={kegCollapsed ? 'Klik untuk membuka kegiatan ini' : 'Klik untuk menutup kegiatan ini'}
+                                            className={`sticky left-[155px] z-20 ${kegBg} px-3 py-1.5 border-r ${kegBorder} cursor-pointer hover:brightness-95 transition`}
+                                          >
                                             <div className="flex flex-wrap items-center gap-1.5">
                                               <span>{keg.uraian}</span>
+                                              {kegCollapsed && (
+                                                <span className="text-[10px] font-normal opacity-75">
+                                                  ({keg.items.length} rincian)
+                                                </span>
+                                              )}
                                               {isKegPrioritas && (
                                                 <span className="inline-block px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase bg-orange-600 text-white rounded shrink-0">
                                                   Prioritas PBD
