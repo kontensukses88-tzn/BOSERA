@@ -14,6 +14,18 @@ import {
   UlanganEntry,
 } from '../types/rkas';
 import {
+  PenerimaanDanaEntry,
+  RealisasiAnalysisDraftItem,
+  RealisasiKategori,
+  RealisasiLockedSnapshot,
+  RealisasiStoreState,
+  RealisasiTransaction,
+  RealisasiTransactionItem,
+  RealisasiVendor,
+  StandingInstructionDocOverride,
+  StandingInstructionSettings,
+} from '../types/realisasi';
+import {
   repairBudgetItemCodes,
   repairHonorEntryStrings,
   repairRefKegiatanCodes,
@@ -34,6 +46,10 @@ export const TAB_NAMES = {
   KEGIATAN_ITEMS: 'kegiatan_items',
   RAPOR_META: 'rapor_pbd_meta',
   RAPOR_ROWS: 'rapor_pbd_rows',
+  REALISASI_TX: 'realisasi_transaksi',
+  REALISASI_VENDOR: 'realisasi_vendor',
+  REALISASI_DANA: 'realisasi_penerimaan',
+  REALISASI_META: 'realisasi_meta',
 } as const;
 
 export type SheetTabKey = keyof typeof TAB_NAMES;
@@ -161,6 +177,46 @@ export const SHEET_HEADERS: Record<SheetTabKey, string[]> = {
   ],
   RAPOR_META: ['key', 'value_json'],
   RAPOR_ROWS: ['section', 'id', 'no', 'payload_json'],
+  REALISASI_TX: [
+    'id',
+    'tanggal',
+    'bulan',
+    'no_bukti',
+    'jenis_transaksi',
+    'vendor_id',
+    'vendor_nama',
+    'nama_bank',
+    'no_rekening_penerima',
+    'nomor_po',
+    'pph',
+    'ppn',
+    'total_realisasi',
+    'keterangan',
+    'si_keterangan',
+    'created_at',
+    'items_json',
+  ],
+  REALISASI_VENDOR: [
+    'id',
+    'nama',
+    'alamat',
+    'kontak',
+    'npwp',
+    'nama_bank',
+    'rekening',
+    'catatan',
+  ],
+  REALISASI_DANA: [
+    'id',
+    'tahap',
+    'tanggal',
+    'sumber_dana',
+    'no_referensi',
+    'jumlah',
+    'keterangan',
+    'created_at',
+  ],
+  REALISASI_META: ['key', 'value_json'],
 };
 
 const NUMERIC_COLUMN_INDICES: Record<SheetTabKey, number[]> = {
@@ -173,6 +229,10 @@ const NUMERIC_COLUMN_INDICES: Record<SheetTabKey, number[]> = {
   KEGIATAN_ITEMS: [],
   RAPOR_META: [],
   RAPOR_ROWS: [2],
+  REALISASI_TX: [2, 10, 11, 12],
+  REALISASI_VENDOR: [],
+  REALISASI_DANA: [1, 5],
+  REALISASI_META: [],
 };
 
 export const TEXT_COLUMNS_1BASED: Record<string, number[]> = Object.fromEntries(
@@ -225,6 +285,9 @@ export interface FullSpreadsheetData {
   catalogChunks: CatalogChunkRecord[];
   kegiatanChunks: KegiatanChunkRecord[];
   rapor: RaporSpreadsheetData;
+  realisasi?: RealisasiStoreState;
+  lockedSnapshot?: RealisasiLockedSnapshot | null;
+  hasRealisasiTabs?: boolean;
 }
 
 function safeJsonParse<T>(raw: unknown, fallback: T): T {
@@ -418,6 +481,79 @@ export function serializeRaporRows(rapor: {
     out.push(['rkt', r.id, r.no, JSON.stringify(r)]);
   }
   return out;
+}
+
+export function serializeRealisasiTxRows(
+  transactions: RealisasiTransaction[]
+): Array<Array<string | number>> {
+  return (transactions || []).map((tx) => [
+    tx.id,
+    tx.tanggal || '',
+    Number(tx.bulan) || 1,
+    tx.noBukti || '',
+    tx.jenisTransaksi || '',
+    tx.vendorId || '',
+    tx.vendorNama || '',
+    tx.namaBank || '',
+    tx.noRekeningPenerima || '',
+    tx.nomorPo || '',
+    Number(tx.pph) || 0,
+    Number(tx.ppn) || 0,
+    Number(tx.totalRealisasi) || 0,
+    tx.keterangan || '',
+    tx.siKeterangan || '',
+    tx.createdAt || '',
+    JSON.stringify(tx.items || []),
+  ]);
+}
+
+export function serializeRealisasiVendorRows(
+  vendors: RealisasiVendor[]
+): Array<Array<string | number>> {
+  return (vendors || []).map((v) => [
+    v.id,
+    v.nama || '',
+    v.alamat || '',
+    v.kontak || '',
+    v.npwp || '',
+    v.namaBank || '',
+    v.rekening || '',
+    v.catatan || '',
+  ]);
+}
+
+export function serializeRealisasiDanaRows(
+  entries: PenerimaanDanaEntry[]
+): Array<Array<string | number>> {
+  return (entries || []).map((d) => [
+    d.id,
+    d.tahap === 2 ? 2 : 1,
+    d.tanggal || '',
+    d.sumberDana || '',
+    d.noReferensi || '',
+    Number(d.jumlah) || 0,
+    d.keterangan || '',
+    d.createdAt || '',
+  ]);
+}
+
+export function serializeRealisasiMetaRows(
+  store: RealisasiStoreState,
+  lockedSnapshot?: RealisasiLockedSnapshot | null
+): Array<Array<string | number>> {
+  const rows: Array<Array<string | number>> = [
+    ['custom_jenis_transaksi', JSON.stringify(store.customJenisTransaksi || [])],
+    ['category_overrides', JSON.stringify(store.categoryOverrides || {})],
+    ['analysis_queue', JSON.stringify(store.analysisQueue || [])],
+    ['si_doc_overrides', JSON.stringify(store.siDocOverrides || {})],
+  ];
+  if (store.siSettings) {
+    rows.push(['si_settings', JSON.stringify(store.siSettings)]);
+  }
+  if (lockedSnapshot) {
+    rows.push(['locked_snapshot', JSON.stringify(lockedSnapshot)]);
+  }
+  return rows;
 }
 
 export function parseTabsToFullData(
@@ -689,6 +825,86 @@ export function parseTabsToFullData(
   rkjpRows.sort((a, b) => a.no - b.no);
   rktRows.sort((a, b) => a.no - b.no);
 
+  // 9. Realisasi Anggaran tabs (optional for backward compatibility with older spreadsheets)
+  const hasRealisasiTabs =
+    Array.isArray(tabsByName[TAB_NAMES.REALISASI_TX]) ||
+    Array.isArray(tabsByName[TAB_NAMES.REALISASI_VENDOR]) ||
+    Array.isArray(tabsByName[TAB_NAMES.REALISASI_DANA]) ||
+    Array.isArray(tabsByName[TAB_NAMES.REALISASI_META]);
+
+  const realisasiTxs: RealisasiTransaction[] = getRows('REALISASI_TX')
+    .filter((r) => r && r[0] && String(r[0]).trim())
+    .map((r) => ({
+      id: stripLeadingApostrophe(r[0]),
+      tanggal: stripLeadingApostrophe(r[1]),
+      bulan: Math.min(12, Math.max(1, Number(r[2]) || 1)),
+      noBukti: stripLeadingApostrophe(r[3]),
+      jenisTransaksi: stripLeadingApostrophe(r[4]),
+      vendorId: stripLeadingApostrophe(r[5]),
+      vendorNama: stripLeadingApostrophe(r[6]),
+      namaBank: stripLeadingApostrophe(r[7]),
+      noRekeningPenerima: stripLeadingApostrophe(r[8]),
+      nomorPo: stripLeadingApostrophe(r[9]),
+      pph: Number(r[10]) || 0,
+      ppn: Number(r[11]) || 0,
+      totalRealisasi: Number(r[12]) || 0,
+      keterangan: stripLeadingApostrophe(r[13]),
+      siKeterangan: stripLeadingApostrophe(r[14]),
+      createdAt: stripLeadingApostrophe(r[15]),
+      items: safeJsonParse<RealisasiTransactionItem[]>(r[16], []),
+    }));
+
+  const realisasiVendors: RealisasiVendor[] = getRows('REALISASI_VENDOR')
+    .filter((r) => r && r[0] && String(r[0]).trim())
+    .map((r) => ({
+      id: stripLeadingApostrophe(r[0]),
+      nama: stripLeadingApostrophe(r[1]),
+      alamat: stripLeadingApostrophe(r[2]),
+      kontak: stripLeadingApostrophe(r[3]),
+      npwp: stripLeadingApostrophe(r[4]),
+      namaBank: stripLeadingApostrophe(r[5]),
+      rekening: stripLeadingApostrophe(r[6]),
+      catatan: stripLeadingApostrophe(r[7]),
+    }));
+
+  const realisasiDana: PenerimaanDanaEntry[] = getRows('REALISASI_DANA')
+    .filter((r) => r && r[0] && String(r[0]).trim())
+    .map((r) => ({
+      id: stripLeadingApostrophe(r[0]),
+      tahap: Number(r[1]) === 2 ? 2 : 1,
+      tanggal: stripLeadingApostrophe(r[2]),
+      sumberDana: stripLeadingApostrophe(r[3]),
+      noReferensi: stripLeadingApostrophe(r[4]),
+      jumlah: Number(r[5]) || 0,
+      keterangan: stripLeadingApostrophe(r[6]),
+      createdAt: stripLeadingApostrophe(r[7]),
+    }));
+
+  let customJenisTransaksi: string[] = [];
+  let categoryOverrides: Record<string, RealisasiKategori> = {};
+  let analysisQueue: RealisasiAnalysisDraftItem[] = [];
+  let siDocOverrides: Record<string, StandingInstructionDocOverride> = {};
+  let siSettings: StandingInstructionSettings | undefined = undefined;
+  let lockedSnapshot: RealisasiLockedSnapshot | null = null;
+
+  for (const r of getRows('REALISASI_META')) {
+    const key = stripLeadingApostrophe(r?.[0]);
+    if (key === 'custom_jenis_transaksi') {
+      customJenisTransaksi = safeJsonParse<string[]>(r?.[1], []);
+    } else if (key === 'category_overrides') {
+      categoryOverrides = safeJsonParse<Record<string, RealisasiKategori>>(r?.[1], {});
+    } else if (key === 'analysis_queue') {
+      analysisQueue = safeJsonParse<RealisasiAnalysisDraftItem[]>(r?.[1], []);
+    } else if (key === 'si_doc_overrides') {
+      siDocOverrides = safeJsonParse<Record<string, StandingInstructionDocOverride>>(r?.[1], {});
+    } else if (key === 'si_settings') {
+      const parsed = safeJsonParse<StandingInstructionSettings | null>(r?.[1], null);
+      if (parsed) siSettings = parsed;
+    } else if (key === 'locked_snapshot') {
+      lockedSnapshot = safeJsonParse<RealisasiLockedSnapshot | null>(r?.[1], null);
+    }
+  }
+
   return {
     title,
     sheetUrl,
@@ -706,5 +922,17 @@ export function parseTabsToFullData(
       rkjpRows,
       rktRows,
     },
+    hasRealisasiTabs,
+    realisasi: {
+      vendors: realisasiVendors,
+      customJenisTransaksi,
+      categoryOverrides,
+      analysisQueue,
+      transactions: realisasiTxs,
+      siSettings,
+      siDocOverrides,
+      penerimaanDana: realisasiDana,
+    },
+    lockedSnapshot,
   };
 }

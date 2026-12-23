@@ -230,7 +230,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
               </div>
               <p className="text-[11px] text-amber-900 leading-relaxed">
                 {confirmAction === 'push'
-                  ? 'Seluruh 9 tab di spreadsheet tujuan akan diperbarui sesuai data RKAS, honor, ulangan harian, master referensi, dan Rapor Pendidikan saat ini (maks. 100.000 baris per tab).'
+                  ? 'Seluruh 13 tab di spreadsheet tujuan akan diperbarui sesuai data RKAS, honor, ulangan harian, master referensi, Rapor Pendidikan, dan Realisasi Anggaran saat ini (maks. 100.000 baris per tab).'
                   : confirmAction === 'pull'
                   ? 'Data lokal di browser ini akan diganti dengan isi dari spreadsheet yang terhubung.'
                   : 'File Google Sheets dan data lokal Anda di browser tidak akan dihapus.'}
@@ -301,13 +301,13 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
                 <ol className="list-decimal list-inside text-xs text-slate-700 space-y-1 leading-relaxed">
                   <li>Buat atau buka Google Spreadsheet baru di browser Anda.</li>
                   <li>Klik menu <strong>Ekstensi → Apps Script</strong>, hapus isi lama, lalu tempel kode di bawah.</li>
-                  <li>Klik <strong>Deploy → Deployment baru</strong>, pilih jenis <strong>Aplikasi web</strong>.</li>
+                  <li>Klik <strong>Deploy → Deployment baru</strong> (atau <strong>Kelola deployment → ikon pensil → Versi baru</strong> jika memperbarui script lama), pilih <strong>Aplikasi web</strong>.</li>
                   <li>Atur <strong>Jalankan sebagai: Saya</strong> &amp; <strong>Yang memiliki akses: Siapa saja</strong>, lalu salin URL <code>.../exec</code> ke kolom di atas.</li>
                 </ol>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] font-medium text-slate-500">
-                    Mendukung 9 tab, maks. 100.000 baris, &amp; format teks otomatis agar kode program (<code>02.03.</code>) tidak berubah jadi tanggal.
+                    Versi Skema <strong>v3</strong>: mendukung 13 tab (termasuk 4 tab Realisasi Anggaran) &amp; format teks otomatis agar kode program (<code>02.03.</code>) tidak berubah jadi tanggal.
                   </span>
                   <button
                     type="button"

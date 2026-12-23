@@ -37,17 +37,36 @@ export function validateGasUrl(raw: string): string {
   return parsed.toString();
 }
 
+export const LATEST_GAS_SCHEMA_VERSION = 3;
+
+export type RealisasiSheetTabKey =
+  | 'REALISASI_TX'
+  | 'REALISASI_VENDOR'
+  | 'REALISASI_DANA'
+  | 'REALISASI_META';
+
+export const REALISASI_TAB_KEYS: RealisasiSheetTabKey[] = [
+  'REALISASI_TX',
+  'REALISASI_VENDOR',
+  'REALISASI_DANA',
+  'REALISASI_META',
+];
+
 export const APPS_SCRIPT_TEMPLATE = `/**
  * Web App Penghubung Database SI-RKAS 2027 (Tanpa Login & Tanpa Firebase)
- * Cara pakai:
- * 1. Buka Google Spreadsheet baru -> menu Ekstensi -> Apps Script
- * 2. Hapus kode lama, tempel seluruh kode ini, lalu klik Simpan
- * 3. Klik Deploy -> Deployment baru -> pilih jenis "Aplikasi web"
- * 4. Jalankan sebagai: "Saya" | Yang memiliki akses: "Siapa saja"
- * 5. Salin URL Web App (.../exec) lalu tempel di menu Google Sheets pada aplikasi
+ * Versi Skema: v3 (13 Tab: 9 Tab RKAS & Rapor + 4 Tab Realisasi Anggaran)
+ * Tab Realisasi: realisasi_transaksi, realisasi_vendor, realisasi_penerimaan, realisasi_meta
+ *
+ * Cara pakai / perbarui script lama:
+ * 1. Buka Google Spreadsheet Anda -> menu Ekstensi -> Apps Script
+ * 2. Hapus kode lama, tempel seluruh kode ini, lalu klik Simpan (Ctrl+S)
+ * 3. Untuk script baru: klik Deploy -> Deployment baru -> pilih jenis "Aplikasi web"
+ *    (Jalankan sebagai: "Saya" | Yang memiliki akses: "Siapa saja")
+ *    Untuk update script lama: klik Deploy -> Kelola deployment -> ikon pensil -> Versi baru -> Deploy
+ * 4. Salin URL Web App (.../exec) lalu tempel di menu Sinkron Sheets pada aplikasi
  */
 const MAX_DATA_ROWS = 100000;
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const TAB_HEADERS = ${JSON.stringify(
   Object.fromEntries(
     (Object.keys(TAB_NAMES) as SheetTabKey[]).map((k) => [TAB_NAMES[k], SHEET_HEADERS[k]])
@@ -345,12 +364,68 @@ export async function pushTabToGas(
   }
 }
 
+export async function pushRealisasiTabsToGas(
+  rawUrl: string,
+  tabRows: Pick<
+    Record<SheetTabKey, Array<Array<string | number>>>,
+    'REALISASI_TX' | 'REALISASI_VENDOR' | 'REALISASI_DANA' | 'REALISASI_META'
+  >,
+  onProgress?: (label: string, current: number, total: number) => void
+): Promise<{ ok: boolean; needsScriptUpdate?: boolean; message: string }> {
+  const normalizedUrl = validateGasUrl(rawUrl);
+
+  let schemaVersion = 1;
+  try {
+    const ping = await pingGasEndpoint(normalizedUrl);
+    schemaVersion = ping.schemaVersion;
+  } catch (err) {
+    return {
+      ok: false,
+      message:
+        err instanceof Error ? err.message : 'Gagal menghubungi URL Google Apps Script.',
+    };
+  }
+
+  if (schemaVersion < 3) {
+    return {
+      ok: false,
+      needsScriptUpdate: true,
+      message:
+        'Kode Apps Script di Spreadsheet Anda masih versi lama (v' +
+        schemaVersion +
+        ') sehingga belum memiliki tab Realisasi Anggaran. Klik tombol "Kode GS", salin kode v3 terbaru, tempel di Ekstensi → Apps Script, lalu Deploy versi baru.',
+    };
+  }
+
+  try {
+    for (let i = 0; i < REALISASI_TAB_KEYS.length; i++) {
+      const key = REALISASI_TAB_KEYS[i];
+      onProgress?.(TAB_NAMES[key], i + 1, REALISASI_TAB_KEYS.length);
+      await pushTabToGas(normalizedUrl, key, tabRows[key] || [], schemaVersion);
+    }
+    return {
+      ok: true,
+      message: 'Data Realisasi Anggaran berhasil disimpan ke Google Spreadsheet (4 tab).',
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Gagal menyimpan ke Google Spreadsheet.';
+    const isOldTabErr = /Tab tidak diizinkan/i.test(msg);
+    return {
+      ok: false,
+      needsScriptUpdate: isOldTabErr,
+      message: isOldTabErr
+        ? 'Tab Realisasi belum dikenali oleh Apps Script lama Anda. Silakan perbarui Kode GS ke versi v3 lalu Deploy versi baru.'
+        : msg,
+    };
+  }
+}
+
 export async function pushAllTabsToGas(
   rawUrl: string,
   tabRows: Record<SheetTabKey, Array<Array<string | number>>>,
   onProgress?: (label: string, current: number, total: number) => void
-): Promise<void> {
-  // Detect endpoint schemaVersion so we know whether Apps Script applies setNumberFormat('@') natively
+): Promise<{ schemaVersion: number; skippedRealisasiTabs: boolean }> {
+  // Detect endpoint schemaVersion so we know whether Apps Script applies setNumberFormat('@') and supports Realisasi tabs
   let schemaVersion = 1;
   try {
     const ping = await pingGasEndpoint(rawUrl);
@@ -359,10 +434,19 @@ export async function pushAllTabsToGas(
     schemaVersion = 1;
   }
 
-  const keys = Object.keys(TAB_NAMES) as SheetTabKey[];
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    onProgress?.(TAB_NAMES[key], i + 1, keys.length);
+  const realisasiSet = new Set<SheetTabKey>(REALISASI_TAB_KEYS);
+  const allKeys = Object.keys(TAB_NAMES) as SheetTabKey[];
+  const keysToPush =
+    schemaVersion >= 3 ? allKeys : allKeys.filter((k) => !realisasiSet.has(k));
+
+  for (let i = 0; i < keysToPush.length; i++) {
+    const key = keysToPush[i];
+    onProgress?.(TAB_NAMES[key], i + 1, keysToPush.length);
     await pushTabToGas(rawUrl, key, tabRows[key] || [], schemaVersion);
   }
+
+  return {
+    schemaVersion,
+    skippedRealisasiTabs: schemaVersion < 3,
+  };
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertOctagon, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, CheckCircle2, Lock, LockOpen } from 'lucide-react';
 import { BudgetItem, SchoolProfile } from '../types/rkas';
 import { formatRupiah } from '../utils/rkasMath';
 
@@ -8,6 +8,9 @@ interface PaguControlBarProps {
   items: BudgetItem[];
   activeSumberDana: string;
   onChangeSumberDanaFilter: (val: string) => void;
+  isLocked?: boolean;
+  onLockBudget?: () => void;
+  onUnlockBudget?: () => void;
 }
 
 export const PaguControlBar: React.FC<PaguControlBarProps> = ({
@@ -15,6 +18,9 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
   items,
   activeSumberDana,
   onChangeSumberDanaFilter,
+  isLocked = false,
+  onLockBudget,
+  onUnlockBudget,
 }) => {
   const sources = school.sumber_dana_list && school.sumber_dana_list.length > 0
     ? school.sumber_dana_list
@@ -211,8 +217,8 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
           </div>
         </div>
 
-        {/* Sumber Dana Filter */}
-        <div className="shrink-0">
+        {/* Sumber Dana Filter & Lock Action */}
+        <div className="shrink-0 flex items-center gap-1.5">
           <select
             aria-label="Filter Sumber Dana"
             title="Filter Sumber Dana"
@@ -227,6 +233,37 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
               </option>
             ))}
           </select>
+
+          {isLocked ? (
+            <button
+              type="button"
+              onClick={onUnlockBudget}
+              title="Anggaran terkunci agar database RKAS tidak berubah. Klik untuk membuka kunci."
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-md hover:bg-emerald-100 transition-colors whitespace-nowrap"
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>Terkunci</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!isBalanced}
+              onClick={onLockBudget}
+              title={
+                isBalanced
+                  ? 'Kunci anggaran RKAS (selisih Rp 0) agar database tidak berubah dan siap direalisasikan'
+                  : 'Seimbangkan anggaran hingga selisih Rp 0 untuk mengunci database'
+              }
+              className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
+                isBalanced
+                  ? 'bg-emerald-700 text-white border-emerald-700 hover:bg-emerald-800'
+                  : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+              }`}
+            >
+              <LockOpen className="w-3.5 h-3.5 shrink-0" />
+              <span>Kunci Anggaran</span>
+            </button>
+          )}
         </div>
       </div>
 

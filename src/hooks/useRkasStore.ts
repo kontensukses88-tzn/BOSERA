@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   dbDelete,
+  dbGet,
   dbSet,
   GasSyncConfig,
   loadWorkspaceFromLocalDb,
 } from '../services/localDb';
+import {
+  EMPTY_REALISASI_STATE,
+  RealisasiLockedSnapshot,
+  RealisasiStoreState,
+} from '../types/realisasi';
 import {
   CatalogChunkRecord,
   KegiatanChunkRecord,
@@ -17,6 +23,10 @@ import {
   serializeKegiatanChunks,
   serializeRaporMetaRows,
   serializeRaporRows,
+  serializeRealisasiDanaRows,
+  serializeRealisasiMetaRows,
+  serializeRealisasiTxRows,
+  serializeRealisasiVendorRows,
   serializeSchoolRow,
   serializeUlanganRow,
   SheetTabKey,
@@ -93,6 +103,8 @@ export function useRkasStore() {
   const [raporInitialData, setRaporInitialData] = useState<RaporSpreadsheetData>(EMPTY_RAPOR);
 
   const [loadingData, setLoadingData] = useState(true);
+  const [lockedSnapshot, setLockedSnapshot] = useState<RealisasiLockedSnapshot | null>(null);
+  const [realisasiSyncVersion, setRealisasiSyncVersion] = useState(0);
   const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
@@ -275,6 +287,32 @@ export function useRkasStore() {
         setKegiatanChunks(activeKegiatanChunks);
         setRaporInitialData(snap.rapor);
         setGasConfig(snap.gasConfig);
+
+        const savedSnap = await dbGet<RealisasiLockedSnapshot>('rkasLockedSnapshot');
+        if (savedSnap && Array.isArray(savedSnap.items)) {
+          setLockedSnapshot(savedSnap);
+        } else if (activeSchool.status_pengesahan === 'disetujui') {
+          const sources = activeSchool.sumber_dana_list || [];
+          const pT1 =
+            sources.length > 0
+              ? sources.reduce((a, b) => a + (Number(b.pagu_tahap_1) || 0), 0)
+              : Number(activeSchool.pagu_tahap_1) || 0;
+          const pT2 =
+            sources.length > 0
+              ? sources.reduce((a, b) => a + (Number(b.pagu_tahap_2) || 0), 0)
+              : Number(activeSchool.pagu_tahap_2) || 0;
+          const autoSnap: RealisasiLockedSnapshot = {
+            lockedAt: activeSchool.tgl_pengesahan || new Date().toISOString().slice(0, 10),
+            tahunAnggaran: activeSchool.tahun_anggaran,
+            totalPagu: pT1 + pT2,
+            paguT1: pT1,
+            paguT2: pT2,
+            items: JSON.parse(JSON.stringify(activeItems)),
+          };
+          setLockedSnapshot(autoSnap);
+          await dbSet('rkasLockedSnapshot', autoSnap);
+        }
+
         setStorageError(null);
         setSavingState('saved');
       } catch (err) {
@@ -300,11 +338,20 @@ export function useRkasStore() {
     };
   }, [clearAllTimers, handleStorageError]);
 
-  const buildSerializedTabs = useCallback((): Record<SheetTabKey, Array<Array<string | number>>> => {
+  const buildSerializedTabsAsync = useCallback(async (): Promise<
+    Record<SheetTabKey, Array<Array<string | number>>>
+  > => {
     const currentSchool = latestSchoolRef.current;
     const sId = currentSchool?.id || DEFAULT_SCHOOL_ID;
     const oUid = currentSchool?.ownerUid || DEFAULT_OWNER_UID;
     const rapor = latestRaporRef.current;
+
+    const [savedRealisasi, savedSnap] = await Promise.all([
+      dbGet<RealisasiStoreState>('realisasiData').catch(() => undefined),
+      dbGet<RealisasiLockedSnapshot>('rkasLockedSnapshot').catch(() => undefined),
+    ]);
+    const realisasi: RealisasiStoreState = savedRealisasi || EMPTY_REALISASI_STATE;
+    const snap: RealisasiLockedSnapshot | null = savedSnap || lockedSnapshot || null;
 
     return {
       SCHOOL: currentSchool ? [serializeSchoolRow(currentSchool)] : [],
@@ -321,7 +368,25 @@ export function useRkasStore() {
         rkjpRows: rapor.rkjpRows,
         rktRows: rapor.rktRows,
       }),
+      REALISASI_TX: serializeRealisasiTxRows(realisasi.transactions || []),
+      REALISASI_VENDOR: serializeRealisasiVendorRows(realisasi.vendors || []),
+      REALISASI_DANA: serializeRealisasiDanaRows(realisasi.penerimaanDana || []),
+      REALISASI_META: serializeRealisasiMetaRows(realisasi, snap),
     };
+  }, [lockedSnapshot]);
+
+  const markGasSyncedNow = useCallback(async () => {
+    const cfg = latestGasConfigRef.current;
+    if (!cfg) return;
+    const updatedCfg: GasSyncConfig = {
+      ...cfg,
+      lastSyncedAt: new Date().toISOString(),
+    };
+    latestGasConfigRef.current = updatedCfg;
+    setGasConfig(updatedCfg);
+    await dbSet('gasConfig', updatedCfg).catch(() => {});
+    setSavingState('saved');
+    setLastSavedAt(new Date());
   }, []);
 
   const connectGasSheet = useCallback(
@@ -372,7 +437,8 @@ export function useRkasStore() {
       }
       setSavingState('saving');
       try {
-        await pushAllTabsToGas(cfg.webAppUrl, buildSerializedTabs(), onProgress);
+        const tabsPayload = await buildSerializedTabsAsync();
+        const pushRes = await pushAllTabsToGas(cfg.webAppUrl, tabsPayload, onProgress);
         const updatedCfg: GasSyncConfig = {
           ...cfg,
           lastSyncedAt: new Date().toISOString(),
@@ -382,9 +448,15 @@ export function useRkasStore() {
         await dbSet('gasConfig', updatedCfg);
         setSavingState('saved');
         setLastSavedAt(new Date());
+        if (pushRes.skippedRealisasiTabs) {
+          return {
+            ok: true,
+            message: `9 tab utama berhasil dikirim ke "${cfg.sheetTitle}". Untuk ikut menyimpan 4 tab Realisasi Anggaran, perbarui Kode Apps Script ke versi v3 lalu Deploy versi baru.`,
+          };
+        }
         return {
           ok: true,
-          message: `Seluruh 9 tab berhasil dikirim ke Google Sheets "${cfg.sheetTitle}".`,
+          message: `Seluruh 13 tab (termasuk 4 tab Realisasi Anggaran) berhasil dikirim ke Google Sheets "${cfg.sheetTitle}".`,
         };
       } catch (err) {
         setSavingState('error');
@@ -395,7 +467,7 @@ export function useRkasStore() {
         };
       }
     },
-    [buildSerializedTabs]
+    [buildSerializedTabsAsync]
   );
 
   const pullAllFromGasSheet = useCallback(async (): Promise<{
@@ -430,7 +502,7 @@ export function useRkasStore() {
       setKegiatanChunks(data.kegiatanChunks);
       setRaporInitialData(data.rapor);
 
-      await Promise.all([
+      const dbWrites: Promise<unknown>[] = [
         dbSet('school', nextSchool),
         dbSet('items', data.items),
         dbSet('honorEntries', data.honorEntries),
@@ -439,7 +511,16 @@ export function useRkasStore() {
         dbSet('catalogChunks', data.catalogChunks),
         dbSet('kegiatanChunks', data.kegiatanChunks),
         dbSet('rapor', data.rapor),
-      ]);
+      ];
+      if (data.hasRealisasiTabs && data.realisasi) {
+        dbWrites.push(dbSet('realisasiData', data.realisasi));
+        if (data.lockedSnapshot) {
+          setLockedSnapshot(data.lockedSnapshot);
+          dbWrites.push(dbSet('rkasLockedSnapshot', data.lockedSnapshot));
+        }
+        setRealisasiSyncVersion((v) => v + 1);
+      }
+      await Promise.all(dbWrites);
 
       const updatedCfg: GasSyncConfig = {
         ...cfg,
@@ -667,7 +748,7 @@ export function useRkasStore() {
       overrideHarga?: number
     ) => {
       const currentSchool = latestSchoolRef.current;
-      if (!currentSchool) return;
+      if (!currentSchool || currentSchool.status_pengesahan === 'disetujui') return;
       const itemId = sanitizeId(`item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
       const harga =
         overrideHarga !== undefined && overrideHarga >= 0 ? overrideHarga : barang.harga_satuan;
@@ -718,7 +799,12 @@ export function useRkasStore() {
       sumberDana: string
     ) => {
       const currentSchool = latestSchoolRef.current;
-      if (!currentSchool || entries.length === 0) return;
+      if (
+        !currentSchool ||
+        entries.length === 0 ||
+        currentSchool.status_pengesahan === 'disetujui'
+      )
+        return;
       const now = Date.now();
       const newItems: BudgetItem[] = entries.map((entry, idx) => {
         const { barang, uraianCustom, overrideHarga } = entry;
@@ -768,6 +854,7 @@ export function useRkasStore() {
 
   const updateBudgetItem = useCallback(
     (itemId: string, updater: (prev: BudgetItem) => BudgetItem, immediate = false) => {
+      if (latestSchoolRef.current?.status_pengesahan === 'disetujui') return;
       const currentList = latestItemsRef.current;
       const target = currentList.find((it) => it.id === itemId);
       if (!target) return;
@@ -788,6 +875,7 @@ export function useRkasStore() {
 
   const deleteBudgetItem = useCallback(
     async (itemId: string) => {
+      if (latestSchoolRef.current?.status_pengesahan === 'disetujui') return;
       const nextList = latestItemsRef.current.filter((it) => it.id !== itemId);
       await setBudgetItemsDirectly(nextList);
     },
@@ -797,7 +885,7 @@ export function useRkasStore() {
   const resetWorksheet = useCallback(
     async (mode: 'RESET_VOLUMES' | 'CLEAR_ALL' | 'RESTORE_TEMPLATE') => {
       const currentSchool = latestSchoolRef.current;
-      if (!currentSchool) return;
+      if (!currentSchool || currentSchool.status_pengesahan === 'disetujui') return;
 
       if (mode === 'RESET_VOLUMES') {
         const nextList = latestItemsRef.current.map((it) =>
@@ -2031,6 +2119,87 @@ export function useRkasStore() {
     [flushKey]
   );
 
+  const lockBudget = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    const currentSchool = latestSchoolRef.current;
+    if (!currentSchool) return { ok: false, message: 'Profil sekolah belum siap.' };
+    clearAllTimers();
+    await flushKey('items');
+
+    const currentItems = latestItemsRef.current;
+    const sources = currentSchool.sumber_dana_list || [];
+    const paguT1 =
+      sources.length > 0
+        ? sources.reduce((a, b) => a + (Number(b.pagu_tahap_1) || 0), 0)
+        : Number(currentSchool.pagu_tahap_1) || 0;
+    const paguT2 =
+      sources.length > 0
+        ? sources.reduce((a, b) => a + (Number(b.pagu_tahap_2) || 0), 0)
+        : Number(currentSchool.pagu_tahap_2) || 0;
+    const totalPagu = paguT1 + paguT2;
+
+    const belanjaT1 = currentItems.reduce((a, b) => a + (Number(b.total_tahap_1) || 0), 0);
+    const belanjaT2 = currentItems.reduce((a, b) => a + (Number(b.total_tahap_2) || 0), 0);
+    const sisaT1 = paguT1 - belanjaT1;
+    const sisaT2 = paguT2 - belanjaT2;
+    const sisaTotal = totalPagu - (belanjaT1 + belanjaT2);
+
+    if (totalPagu <= 0) {
+      return { ok: false, message: 'Total pagu harus lebih dari Rp 0 sebelum dikunci.' };
+    }
+    if (sisaTotal !== 0 || sisaT1 < 0 || sisaT2 < 0) {
+      return {
+        ok: false,
+        message: 'Anggaran hanya dapat dikunci jika selisih total Rp 0 dan tidak melebihi pagu Tahap 1 maupun Tahap 2.',
+      };
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const snap: RealisasiLockedSnapshot = {
+      lockedAt: today,
+      tahunAnggaran: currentSchool.tahun_anggaran,
+      totalPagu,
+      paguT1,
+      paguT2,
+      items: JSON.parse(JSON.stringify(currentItems)),
+    };
+
+    const nextSchool: SchoolProfile = {
+      ...currentSchool,
+      status_pengesahan: 'disetujui',
+      tgl_pengesahan: today,
+    };
+
+    latestSchoolRef.current = nextSchool;
+    setSchool(nextSchool);
+    setLockedSnapshot(snap);
+    await dbSet('school', nextSchool);
+    await dbSet('rkasLockedSnapshot', snap);
+    setLastSavedAt(new Date());
+    setSavingState('saved');
+    return {
+      ok: true,
+      message: 'Anggaran RKAS berhasil dikunci dan siap digunakan pada menu Realisasi Anggaran.',
+    };
+  }, [clearAllTimers, flushKey]);
+
+  const unlockBudget = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    const currentSchool = latestSchoolRef.current;
+    if (!currentSchool) return { ok: false, message: 'Profil sekolah belum siap.' };
+    const nextSchool: SchoolProfile = {
+      ...currentSchool,
+      status_pengesahan: 'draft',
+    };
+    latestSchoolRef.current = nextSchool;
+    setSchool(nextSchool);
+    await dbSet('school', nextSchool);
+    setLastSavedAt(new Date());
+    setSavingState('saved');
+    return {
+      ok: true,
+      message: 'Kunci anggaran dibuka. Kertas Kerja RKAS kini dapat diedit kembali.',
+    };
+  }, []);
+
   return {
     activeRoleView,
     setActiveRoleView,
@@ -2046,6 +2215,8 @@ export function useRkasStore() {
     mergedKegiatanList,
     uploadedKegiatanGroups,
     raporInitialData,
+    lockedSnapshot,
+    realisasiSyncVersion,
     loadingData,
     savingState,
     hasUnsavedChanges,
@@ -2054,6 +2225,7 @@ export function useRkasStore() {
     disconnectGasSheet,
     pushAllToGasSheet,
     pullAllFromGasSheet,
+    markGasSyncedNow,
     persistRaporData,
     updateSchoolProfile,
     saveAllNow,
@@ -2089,6 +2261,8 @@ export function useRkasStore() {
     clearUploadedKegiatan,
     exportJsonBackup,
     restoreJsonBackup,
+    lockBudget,
+    unlockBudget,
     handleStorageError,
   };
 }

@@ -1,0 +1,552 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { RotateCcw, Save, Trash2, X } from 'lucide-react';
+import {
+  REALISASI_KATEGORI_LIST,
+  RealisasiKategori,
+  RealisasiTransaction,
+  RealisasiTransactionItem,
+  RealisasiVendor,
+} from '../types/realisasi';
+import { MONTH_NAMES, MONTH_SHORT, formatRupiah } from '../utils/rkasMath';
+import { makeCategoryBadgeClass } from '../utils/realisasiCalc';
+
+interface EditRealisasiTransactionModalProps {
+  transaction: RealisasiTransaction;
+  vendors: RealisasiVendor[];
+  jenisOptions: string[];
+  onSave: (updated: RealisasiTransaction) => void;
+  onClose: () => void;
+}
+
+export const EditRealisasiTransactionModal: React.FC<
+  EditRealisasiTransactionModalProps
+> = ({ transaction, vendors, jenisOptions, onSave, onClose }) => {
+  const [tanggal, setTanggal] = useState(transaction.tanggal);
+  const [bulan, setBulan] = useState(transaction.bulan);
+  const [noBukti, setNoBukti] = useState(transaction.noBukti);
+  const [jenisTransaksi, setJenisTransaksi] = useState(transaction.jenisTransaksi);
+  const [vendorId, setVendorId] = useState(transaction.vendorId || '');
+  const [vendorNamaCustom, setVendorNamaCustom] = useState(
+    transaction.vendorId && vendors.some((v) => v.id === transaction.vendorId)
+      ? ''
+      : transaction.vendorNama
+  );
+  const [namaBank, setNamaBank] = useState(transaction.namaBank || 'BJB');
+  const [noRekeningPenerima, setNoRekeningPenerima] = useState(
+    transaction.noRekeningPenerima || ''
+  );
+  const [nomorPo, setNomorPo] = useState(transaction.nomorPo || '');
+  const [pph, setPph] = useState(String(transaction.pph || 0));
+  const [ppn, setPpn] = useState(String(transaction.ppn || 0));
+  const [keterangan, setKeterangan] = useState(transaction.keterangan || '');
+  const [siKeterangan, setSiKeterangan] = useState(transaction.siKeterangan || '');
+  const [items, setItems] = useState<RealisasiTransactionItem[]>(
+    transaction.items.map((it) => ({ ...it }))
+  );
+  const [error, setError] = useState('');
+
+  const allJenis = useMemo(
+    () => Array.from(new Set([transaction.jenisTransaksi, ...jenisOptions])),
+    [transaction.jenisTransaksi, jenisOptions]
+  );
+
+  const isSiplah = useMemo(
+    () => jenisTransaksi.trim().toLowerCase().includes('siplah'),
+    [jenisTransaksi]
+  );
+
+  const activeVendorName = useMemo(() => {
+    const found = vendors.find((v) => v.id === vendorId);
+    return found ? found.nama : vendorNamaCustom.trim();
+  }, [vendors, vendorId, vendorNamaCustom]);
+
+  // Auto-sync Nomor PO + Vendor into keterangan when editing a SIPLah transaction
+  const lastAutoPrefix = useRef<string>('');
+  const didMount = useRef(false);
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true;
+      if (isSiplah && (nomorPo.trim() || activeVendorName)) {
+        const parts: string[] = [];
+        if (nomorPo.trim()) parts.push(`PO: ${nomorPo.trim()}`);
+        if (activeVendorName) parts.push(activeVendorName);
+        lastAutoPrefix.current = `Pembelanjaan SIPLah - ${parts.join(' - ')}`;
+      }
+      return;
+    }
+
+    if (!isSiplah) return;
+    const parts: string[] = [];
+    if (nomorPo.trim()) parts.push(`PO: ${nomorPo.trim()}`);
+    if (activeVendorName) parts.push(activeVendorName);
+    const nextPrefix = parts.length > 0 ? `Pembelanjaan SIPLah - ${parts.join(' - ')}` : '';
+    const oldPrefix = lastAutoPrefix.current;
+
+    if (nextPrefix !== oldPrefix) {
+      setKeterangan((prev) => {
+        const trimmed = prev.trim();
+        let extra = trimmed;
+        if (oldPrefix) {
+          if (trimmed === oldPrefix) extra = '';
+          else if (trimmed.startsWith(`${oldPrefix} | `)) {
+            extra = trimmed.slice(oldPrefix.length + 3).trim();
+          } else if (trimmed.startsWith(oldPrefix)) {
+            extra = trimmed.slice(oldPrefix.length).replace(/^[\s\-|]+/, '').trim();
+          }
+        }
+        if (!nextPrefix) return extra;
+        return extra ? `${nextPrefix} | ${extra}` : nextPrefix;
+      });
+      lastAutoPrefix.current = nextPrefix;
+    }
+  }, [isSiplah, nomorPo, activeVendorName]);
+
+  const totalBruto = useMemo(
+    () => items.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0),
+    [items]
+  );
+  const totalPph = Math.max(0, Math.round(Number(pph) || 0));
+  const totalPpn = Math.max(0, Math.round(Number(ppn) || 0));
+  const totalNetto = Math.max(0, totalBruto - totalPph - totalPpn);
+
+  const updateItem = (
+    key: string,
+    patch: Partial<Pick<RealisasiTransactionItem, 'jumlahRealisasi' | 'kategori'>>
+  ) => {
+    setItems((prev) =>
+      prev.map((it) =>
+        it.key === key
+          ? {
+              ...it,
+              ...patch,
+              jumlahRealisasi:
+                patch.jumlahRealisasi !== undefined
+                  ? Math.max(0, Math.round(Number(patch.jumlahRealisasi) || 0))
+                  : it.jumlahRealisasi,
+            }
+          : it
+      )
+    );
+  };
+
+  const removeItem = (key: string) => {
+    if (items.length <= 1) {
+      setError('Minimal harus ada 1 item belanja dalam transaksi. Gunakan tombol Hapus di tabel riwayat untuk membatalkan seluruh transaksi.');
+      return;
+    }
+    setItems((prev) => prev.filter((it) => it.key !== key));
+    setError('');
+  };
+
+  const handleSave = () => {
+    const cleanNoBukti = noBukti.trim();
+    if (!cleanNoBukti) {
+      setError('No. Bukti wajib diisi.');
+      return;
+    }
+    if (!activeVendorName) {
+      setError('Pilih vendor atau ketik nama vendor penerima.');
+      return;
+    }
+    const cleanPo = nomorPo.trim();
+    if (isSiplah && !cleanPo) {
+      setError('Nomor PO wajib diisi untuk transaksi Pembelanjaan SIPLah.');
+      return;
+    }
+    const validItems = items.filter((it) => (Number(it.jumlahRealisasi) || 0) > 0);
+    if (validItems.length === 0) {
+      setError('Minimal satu item belanja harus memiliki nominal realisasi lebih besar dari Rp 0.');
+      return;
+    }
+
+    let finalKeterangan = keterangan.trim();
+    if (isSiplah) {
+      const hasPo = finalKeterangan.toLowerCase().includes(cleanPo.toLowerCase());
+      const hasVendor = finalKeterangan.toLowerCase().includes(activeVendorName.toLowerCase());
+      if (!hasPo || !hasVendor) {
+        const autoLine = `Pembelanjaan SIPLah - PO: ${cleanPo} - ${activeVendorName}`;
+        finalKeterangan = finalKeterangan ? `${autoLine} | ${finalKeterangan}` : autoLine;
+      }
+    }
+
+    const pickedVendor = vendors.find((v) => v.id === vendorId);
+    onSave({
+      ...transaction,
+      tanggal: tanggal || transaction.tanggal,
+      bulan: bulan || transaction.bulan,
+      noBukti: cleanNoBukti,
+      jenisTransaksi: jenisTransaksi.trim() || transaction.jenisTransaksi,
+      vendorId: pickedVendor?.id || '',
+      vendorNama: activeVendorName,
+      namaBank: namaBank.trim() || pickedVendor?.namaBank || 'BJB',
+      noRekeningPenerima: noRekeningPenerima.trim(),
+      nomorPo: isSiplah ? cleanPo : undefined,
+      pph: totalPph,
+      ppn: totalPpn,
+      keterangan: finalKeterangan,
+      siKeterangan: siKeterangan.trim() || undefined,
+      items: validItems,
+      totalRealisasi: validItems.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0),
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 no-print">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 bg-slate-50/70">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">
+              Edit Transaksi Realisasi
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Perubahan No. Bukti otomatis menyesuaikan pengelompokan Standing Instruction dan saldo RKAS.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup edit transaksi"
+            className="p-1.5 text-slate-500 hover:bg-slate-200/70 rounded-md"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 overflow-y-auto space-y-4 text-xs">
+          {error && (
+            <div className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Tanggal Transaksi
+              </label>
+              <input
+                type="date"
+                value={tanggal}
+                onChange={(e) => setTanggal(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Bulan Realisasi
+              </label>
+              <select
+                value={bulan}
+                onChange={(e) => setBulan(Number(e.target.value))}
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+              >
+                {MONTH_NAMES.map((m, idx) => (
+                  <option key={m} value={idx + 1}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                No. Bukti / Kwitansi / Faktur *
+              </label>
+              <input
+                type="text"
+                value={noBukti}
+                onChange={(e) => setNoBukti(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Jenis Transaksi
+              </label>
+              <select
+                value={jenisTransaksi}
+                onChange={(e) => setJenisTransaksi(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-medium"
+              >
+                {allJenis.map((j) => (
+                  <option key={j} value={j}>
+                    {j}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2 space-y-1">
+              <label className="block text-[11px] font-medium text-slate-600">
+                Vendor / Penyedia / Penerima *
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <select
+                  value={vendorId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setVendorId(nextId);
+                    if (nextId) {
+                      setVendorNamaCustom('');
+                      const found = vendors.find((v) => v.id === nextId);
+                      if (found) {
+                        setNamaBank(found.namaBank || 'BJB');
+                        setNoRekeningPenerima(found.rekening || '');
+                      }
+                    }
+                  }}
+                  className="h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                >
+                  <option value="">-- Pilih Master Vendor --</option>
+                  {vendors.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.nama}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={vendorNamaCustom}
+                  onChange={(e) => {
+                    setVendorNamaCustom(e.target.value);
+                    if (e.target.value) setVendorId('');
+                  }}
+                  placeholder="Atau ketik nama vendor..."
+                  className="h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Nama Bank Penerima
+              </label>
+              <input
+                type="text"
+                value={namaBank}
+                onChange={(e) => setNamaBank(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                No. Rekening Penerima
+              </label>
+              <input
+                type="text"
+                value={noRekeningPenerima}
+                onChange={(e) => setNoRekeningPenerima(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                PPh (Rp)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={pph}
+                onChange={(e) => setPph(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num text-right"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                PPn (Rp)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={ppn}
+                onChange={(e) => setPpn(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num text-right"
+              />
+            </div>
+
+            {isSiplah && (
+              <div className="md:col-span-4 p-3 rounded-lg bg-blue-50/70 border border-blue-200 flex flex-wrap items-end gap-3">
+                <div className="flex-1 min-w-[240px]">
+                  <label className="block text-[11px] font-semibold text-blue-950 mb-1">
+                    Nomor PO (SIPLah) <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={nomorPo}
+                    onChange={(e) => setNomorPo(e.target.value)}
+                    placeholder="Contoh: PO-SIPLAH/2027/00123"
+                    className={`w-full h-8 px-2.5 bg-white border rounded-md font-mono-num ${
+                      !nomorPo.trim() ? 'border-amber-400' : 'border-blue-300'
+                    }`}
+                  />
+                </div>
+                <div className="text-[11px] text-blue-900/80 pb-1">
+                  Otomatis disinkronkan ke Keterangan &amp; tabel Standing Instruction.
+                </div>
+              </div>
+            )}
+
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Keterangan / Catatan Belanja
+              </label>
+              <input
+                type="text"
+                value={keterangan}
+                onChange={(e) => setKeterangan(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Keterangan Khusus Baris SI (opsional)
+              </label>
+              <input
+                type="text"
+                value={siKeterangan}
+                onChange={(e) => setSiKeterangan(e.target.value)}
+                placeholder="Kosongkan = ikuti keterangan di atas"
+                className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+              />
+            </div>
+          </div>
+
+          {/* Items Table */}
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <span className="font-semibold text-slate-800">
+                Rincian Item Belanja ({items.length} item)
+              </span>
+              <span className="font-mono-num text-[11px] text-slate-600">
+                Bruto: <strong className="text-slate-900">{formatRupiah(totalBruto)}</strong> · Netto SI:{' '}
+                <strong className="text-emerald-800">{formatRupiah(totalNetto)}</strong>
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50/70 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-semibold">Bln</th>
+                    <th className="px-3 py-2 text-left font-semibold">Uraian Barang</th>
+                    <th className="px-3 py-2 text-left font-semibold min-w-[190px]">Kategori</th>
+                    <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
+                      Rencana (Rp)
+                    </th>
+                    <th className="px-3 py-2 text-right font-semibold w-[160px]">
+                      Realisasi (Rp)
+                    </th>
+                    <th className="px-2 py-2 text-center w-[44px]">Hapus</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((it) => (
+                    <tr key={it.key} className="hover:bg-slate-50">
+                      <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-700">
+                        {MONTH_SHORT[it.bulan - 1]}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="font-medium text-slate-900">{it.namaBarang}</div>
+                        <div className="text-[11px] text-slate-500">
+                          <span className="font-mono-num text-blue-900">{it.kodeAnggaran}</span> ·{' '}
+                          {it.uraianKegiatan}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <select
+                          value={it.kategori}
+                          onChange={(e) =>
+                            updateItem(it.key, {
+                              kategori: e.target.value as RealisasiKategori,
+                            })
+                          }
+                          className={`h-7 px-2 text-[11px] font-medium rounded-md border w-full ${makeCategoryBadgeClass(
+                            it.kategori
+                          )}`}
+                        >
+                          {REALISASI_KATEGORI_LIST.map((kat) => (
+                            <option key={kat} value={kat} className="bg-white text-slate-900">
+                              {kat}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono-num text-slate-600 whitespace-nowrap">
+                        {formatRupiah(it.jumlahRencana)}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            value={it.jumlahRealisasi}
+                            onChange={(e) =>
+                              updateItem(it.key, {
+                                jumlahRealisasi: Number(e.target.value),
+                              })
+                            }
+                            className="w-28 h-7 px-2 text-right font-mono-num text-xs bg-white border border-slate-300 rounded-md"
+                          />
+                          <button
+                            type="button"
+                            title="Samakan dengan rencana"
+                            onClick={() =>
+                              updateItem(it.key, { jumlahRealisasi: it.jumlahRencana })
+                            }
+                            className="p-1 text-slate-500 hover:text-blue-900"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                      <td className="px-2 py-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => removeItem(it.key)}
+                          title="Hapus item dari transaksi"
+                          className="p-1 text-red-600 hover:bg-red-50 rounded"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="text-xs text-slate-600 font-mono-num">
+            Total Realisasi: <strong className="text-slate-900">{formatRupiah(totalBruto)}</strong>
+            {(totalPph > 0 || totalPpn > 0) && (
+              <span className="ml-2">
+                · Netto SI: <strong className="text-emerald-800">{formatRupiah(totalNetto)}</strong>
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-8 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 h-8 px-4 text-xs font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Simpan Perubahan</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
