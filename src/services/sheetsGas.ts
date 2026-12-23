@@ -10,7 +10,7 @@ import {
 } from './sheetsDb';
 
 const MAX_CHUNK_ROWS = 4_000;
-const MAX_CHUNK_BYTES = 1_200_000;
+const MAX_CHUNK_BYTES = 250_000;
 
 export function validateGasUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -235,23 +235,50 @@ async function gasGet<T>(url: string, action: 'ping' | 'read_all'): Promise<T> {
 
 async function gasPost<T>(url: string, payload: Record<string, unknown>): Promise<T> {
   const safeUrl = validateGasUrl(url);
-  // Use text/plain to keep request CORS-simple so Apps Script Web Apps do not fail OPTIONS preflight.
-  const res = await fetch(safeUrl, {
-    method: 'POST',
-    redirect: 'follow',
-    headers: {
-      'Content-Type': 'text/plain;charset=utf-8',
-    },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    throw new Error(`Gagal menulis ke Google Apps Script (HTTP ${res.status}).`);
+  const bodyStr = JSON.stringify(payload);
+  const tabLabel = typeof payload.tabName === 'string' ? payload.tabName : '';
+  const maxAttempts = 2;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      // Use text/plain to keep request CORS-simple so Apps Script Web Apps do not fail OPTIONS preflight.
+      const res = await fetch(safeUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: bodyStr,
+      });
+      if (!res.ok) {
+        throw new Error(
+          `Gagal menulis${tabLabel ? ` tab ${tabLabel}` : ''} ke Google Apps Script (HTTP ${res.status}).`
+        );
+      }
+      const data = (await res.json()) as { ok?: boolean; error?: string } & T;
+      if (!data.ok) {
+        throw new Error(data.error || 'Penyimpanan ke Google Sheets gagal.');
+      }
+      return data;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isNetworkErr =
+        err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(msg);
+      if (isNetworkErr && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 700));
+        continue;
+      }
+      if (isNetworkErr) {
+        throw new Error(
+          `Koneksi terputus saat menulis${
+            tabLabel ? ` tab ${tabLabel}` : ''
+          } ke Google Apps Script. Pastikan koneksi stabil dan ukuran data tidak melebihi batas sel Spreadsheet (50.000 karakter).`
+        );
+      }
+      throw err;
+    }
   }
-  const data = (await res.json()) as { ok?: boolean; error?: string } & T;
-  if (!data.ok) {
-    throw new Error(data.error || 'Penyimpanan ke Google Sheets gagal.');
-  }
-  return data;
+  throw new Error('Penyimpanan ke Google Sheets gagal.');
 }
 
 export async function pingGasEndpoint(

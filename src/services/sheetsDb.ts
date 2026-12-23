@@ -483,28 +483,55 @@ export function serializeRaporRows(rapor: {
   return out;
 }
 
+const MAX_META_CELL_CHARS = 38_000;
+
+function pushChunkedMetaRows(
+  rows: Array<Array<string | number>>,
+  key: string,
+  value: string
+): void {
+  if (value.length <= MAX_META_CELL_CHARS) {
+    rows.push([key, value]);
+    return;
+  }
+  const partCount = Math.ceil(value.length / MAX_META_CELL_CHARS);
+  for (let i = 0; i < partCount; i++) {
+    rows.push([
+      `${key}__part_${i}`,
+      value.slice(i * MAX_META_CELL_CHARS, (i + 1) * MAX_META_CELL_CHARS),
+    ]);
+  }
+}
+
 export function serializeRealisasiTxRows(
   transactions: RealisasiTransaction[]
 ): Array<Array<string | number>> {
-  return (transactions || []).map((tx) => [
-    tx.id,
-    tx.tanggal || '',
-    Number(tx.bulan) || 1,
-    tx.noBukti || '',
-    tx.jenisTransaksi || '',
-    tx.vendorId || '',
-    tx.vendorNama || '',
-    tx.namaBank || '',
-    tx.noRekeningPenerima || '',
-    tx.nomorPo || '',
-    Number(tx.pph) || 0,
-    Number(tx.ppn) || 0,
-    Number(tx.totalRealisasi) || 0,
-    tx.keterangan || '',
-    tx.siKeterangan || '',
-    tx.createdAt || '',
-    JSON.stringify(tx.items || []),
-  ]);
+  return (transactions || []).map((tx) => {
+    const itemsJson = JSON.stringify(tx.items || []);
+    const safeItemsCell =
+      itemsJson.length <= MAX_META_CELL_CHARS
+        ? itemsJson
+        : JSON.stringify({ __metaRef: `tx_items__${tx.id}` });
+    return [
+      tx.id,
+      tx.tanggal || '',
+      Number(tx.bulan) || 1,
+      tx.noBukti || '',
+      tx.jenisTransaksi || '',
+      tx.vendorId || '',
+      tx.vendorNama || '',
+      tx.namaBank || '',
+      tx.noRekeningPenerima || '',
+      tx.nomorPo || '',
+      Number(tx.pph) || 0,
+      Number(tx.ppn) || 0,
+      Number(tx.totalRealisasi) || 0,
+      tx.keterangan || '',
+      tx.siKeterangan || '',
+      tx.createdAt || '',
+      safeItemsCell,
+    ];
+  });
 }
 
 export function serializeRealisasiVendorRows(
@@ -541,17 +568,23 @@ export function serializeRealisasiMetaRows(
   store: RealisasiStoreState,
   lockedSnapshot?: RealisasiLockedSnapshot | null
 ): Array<Array<string | number>> {
-  const rows: Array<Array<string | number>> = [
-    ['custom_jenis_transaksi', JSON.stringify(store.customJenisTransaksi || [])],
-    ['category_overrides', JSON.stringify(store.categoryOverrides || {})],
-    ['analysis_queue', JSON.stringify(store.analysisQueue || [])],
-    ['si_doc_overrides', JSON.stringify(store.siDocOverrides || {})],
-  ];
+  const rows: Array<Array<string | number>> = [];
+  pushChunkedMetaRows(rows, 'custom_jenis_transaksi', JSON.stringify(store.customJenisTransaksi || []));
+  pushChunkedMetaRows(rows, 'category_overrides', JSON.stringify(store.categoryOverrides || {}));
+  pushChunkedMetaRows(rows, 'analysis_queue', JSON.stringify(store.analysisQueue || []));
+  pushChunkedMetaRows(rows, 'si_doc_overrides', JSON.stringify(store.siDocOverrides || {}));
   if (store.siSettings) {
-    rows.push(['si_settings', JSON.stringify(store.siSettings)]);
+    pushChunkedMetaRows(rows, 'si_settings', JSON.stringify(store.siSettings));
   }
   if (lockedSnapshot) {
-    rows.push(['locked_snapshot', JSON.stringify(lockedSnapshot)]);
+    pushChunkedMetaRows(rows, 'locked_snapshot', JSON.stringify(lockedSnapshot));
+  }
+  // Overflow storage for any single transaction whose items JSON exceeds Google Sheets' cell limit
+  for (const tx of store.transactions || []) {
+    const itemsJson = JSON.stringify(tx.items || []);
+    if (itemsJson.length > MAX_META_CELL_CHARS) {
+      pushChunkedMetaRows(rows, `tx_items__${tx.id}`, itemsJson);
+    }
   }
   return rows;
 }
@@ -832,27 +865,64 @@ export function parseTabsToFullData(
     Array.isArray(tabsByName[TAB_NAMES.REALISASI_DANA]) ||
     Array.isArray(tabsByName[TAB_NAMES.REALISASI_META]);
 
+  // Reassemble plain or chunked (<key>__part_0, <key>__part_1, ...) realisasi_meta values
+  const metaRawMap = new Map<string, string>();
+  const metaPartsMap = new Map<string, Array<{ idx: number; val: string }>>();
+  for (const r of getRows('REALISASI_META')) {
+    const rawKey = stripLeadingApostrophe(r?.[0]);
+    if (!rawKey) continue;
+    const rawVal = typeof r?.[1] === 'string' ? r[1] : String(r?.[1] ?? '');
+    const partMatch = rawKey.match(/^(.+)__part_(\d+)$/);
+    if (partMatch) {
+      const baseKey = partMatch[1];
+      const idx = Number(partMatch[2]) || 0;
+      const list = metaPartsMap.get(baseKey) || [];
+      list.push({ idx, val: rawVal });
+      metaPartsMap.set(baseKey, list);
+    } else {
+      metaRawMap.set(rawKey, rawVal);
+    }
+  }
+  for (const [baseKey, parts] of metaPartsMap.entries()) {
+    parts.sort((a, b) => a.idx - b.idx);
+    metaRawMap.set(
+      baseKey,
+      parts.map((p) => p.val).join('')
+    );
+  }
+
   const realisasiTxs: RealisasiTransaction[] = getRows('REALISASI_TX')
     .filter((r) => r && r[0] && String(r[0]).trim())
-    .map((r) => ({
-      id: stripLeadingApostrophe(r[0]),
-      tanggal: stripLeadingApostrophe(r[1]),
-      bulan: Math.min(12, Math.max(1, Number(r[2]) || 1)),
-      noBukti: stripLeadingApostrophe(r[3]),
-      jenisTransaksi: stripLeadingApostrophe(r[4]),
-      vendorId: stripLeadingApostrophe(r[5]),
-      vendorNama: stripLeadingApostrophe(r[6]),
-      namaBank: stripLeadingApostrophe(r[7]),
-      noRekeningPenerima: stripLeadingApostrophe(r[8]),
-      nomorPo: stripLeadingApostrophe(r[9]),
-      pph: Number(r[10]) || 0,
-      ppn: Number(r[11]) || 0,
-      totalRealisasi: Number(r[12]) || 0,
-      keterangan: stripLeadingApostrophe(r[13]),
-      siKeterangan: stripLeadingApostrophe(r[14]),
-      createdAt: stripLeadingApostrophe(r[15]),
-      items: safeJsonParse<RealisasiTransactionItem[]>(r[16], []),
-    }));
+    .map((r) => {
+      const parsedItems = safeJsonParse<RealisasiTransactionItem[] | { __metaRef?: string }>(
+        r[16],
+        []
+      );
+      const resolvedItems: RealisasiTransactionItem[] = Array.isArray(parsedItems)
+        ? parsedItems
+        : parsedItems && typeof parsedItems === 'object' && parsedItems.__metaRef
+        ? safeJsonParse<RealisasiTransactionItem[]>(metaRawMap.get(parsedItems.__metaRef), [])
+        : [];
+      return {
+        id: stripLeadingApostrophe(r[0]),
+        tanggal: stripLeadingApostrophe(r[1]),
+        bulan: Math.min(12, Math.max(1, Number(r[2]) || 1)),
+        noBukti: stripLeadingApostrophe(r[3]),
+        jenisTransaksi: stripLeadingApostrophe(r[4]),
+        vendorId: stripLeadingApostrophe(r[5]),
+        vendorNama: stripLeadingApostrophe(r[6]),
+        namaBank: stripLeadingApostrophe(r[7]),
+        noRekeningPenerima: stripLeadingApostrophe(r[8]),
+        nomorPo: stripLeadingApostrophe(r[9]),
+        pph: Number(r[10]) || 0,
+        ppn: Number(r[11]) || 0,
+        totalRealisasi: Number(r[12]) || 0,
+        keterangan: stripLeadingApostrophe(r[13]),
+        siKeterangan: stripLeadingApostrophe(r[14]),
+        createdAt: stripLeadingApostrophe(r[15]),
+        items: resolvedItems,
+      };
+    });
 
   const realisasiVendors: RealisasiVendor[] = getRows('REALISASI_VENDOR')
     .filter((r) => r && r[0] && String(r[0]).trim())
@@ -880,30 +950,31 @@ export function parseTabsToFullData(
       createdAt: stripLeadingApostrophe(r[7]),
     }));
 
-  let customJenisTransaksi: string[] = [];
-  let categoryOverrides: Record<string, RealisasiKategori> = {};
-  let analysisQueue: RealisasiAnalysisDraftItem[] = [];
-  let siDocOverrides: Record<string, StandingInstructionDocOverride> = {};
-  let siSettings: StandingInstructionSettings | undefined = undefined;
-  let lockedSnapshot: RealisasiLockedSnapshot | null = null;
-
-  for (const r of getRows('REALISASI_META')) {
-    const key = stripLeadingApostrophe(r?.[0]);
-    if (key === 'custom_jenis_transaksi') {
-      customJenisTransaksi = safeJsonParse<string[]>(r?.[1], []);
-    } else if (key === 'category_overrides') {
-      categoryOverrides = safeJsonParse<Record<string, RealisasiKategori>>(r?.[1], {});
-    } else if (key === 'analysis_queue') {
-      analysisQueue = safeJsonParse<RealisasiAnalysisDraftItem[]>(r?.[1], []);
-    } else if (key === 'si_doc_overrides') {
-      siDocOverrides = safeJsonParse<Record<string, StandingInstructionDocOverride>>(r?.[1], {});
-    } else if (key === 'si_settings') {
-      const parsed = safeJsonParse<StandingInstructionSettings | null>(r?.[1], null);
-      if (parsed) siSettings = parsed;
-    } else if (key === 'locked_snapshot') {
-      lockedSnapshot = safeJsonParse<RealisasiLockedSnapshot | null>(r?.[1], null);
-    }
-  }
+  const customJenisTransaksi = safeJsonParse<string[]>(
+    metaRawMap.get('custom_jenis_transaksi'),
+    []
+  );
+  const categoryOverrides = safeJsonParse<Record<string, RealisasiKategori>>(
+    metaRawMap.get('category_overrides'),
+    {}
+  );
+  const analysisQueue = safeJsonParse<RealisasiAnalysisDraftItem[]>(
+    metaRawMap.get('analysis_queue'),
+    []
+  );
+  const siDocOverrides = safeJsonParse<Record<string, StandingInstructionDocOverride>>(
+    metaRawMap.get('si_doc_overrides'),
+    {}
+  );
+  const parsedSiSettings = safeJsonParse<StandingInstructionSettings | null>(
+    metaRawMap.get('si_settings'),
+    null
+  );
+  const siSettings: StandingInstructionSettings | undefined = parsedSiSettings || undefined;
+  const lockedSnapshot = safeJsonParse<RealisasiLockedSnapshot | null>(
+    metaRawMap.get('locked_snapshot'),
+    null
+  );
 
   return {
     title,
