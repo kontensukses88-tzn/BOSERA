@@ -79,6 +79,7 @@ export interface KasMonthSummary {
   regPenerimaan: number;
   regPengeluaran: number;
   regSaldoBuku: number;
+  regSaldoKas: number;
   saldoKas: number;
   perbedaan: number;
   penjelasanPerbedaan: string;
@@ -219,6 +220,7 @@ export function computeKasMonthSummary(opts: {
 
   const subJumlahBankDll = saldoBank + suratBerharga;
   const saldoNonTunai = subJumlahBankDll;
+  const regSaldoKas = saldoNonTunai + saldoKasTunai;
   const saldoKas = totalTunai + subJumlahBankDll;
   const perbedaan = saldoBuku - saldoKas;
 
@@ -242,6 +244,7 @@ export function computeKasMonthSummary(opts: {
     regPenerimaan,
     regPengeluaran,
     regSaldoBuku,
+    regSaldoKas,
     saldoKas,
     perbedaan,
     penjelasanPerbedaan: (override.penjelasanPerbedaan || '').trim(),
@@ -533,7 +536,7 @@ export const DocRegisterPenutupanKas: React.FC<KasDocProps> = ({
                     <td>:</td>
                     <td>Rp</td>
                     <td className="text-right font-mono-num pr-16">
-                      {formatAngkaId(s.saldoKasTunai)},-
+                      {formatAngkaId(s.regSaldoKas)},-
                     </td>
                   </tr>
                 </tbody>
@@ -649,7 +652,7 @@ export const DocRegisterPenutupanKas: React.FC<KasDocProps> = ({
                     </td>
                     <td className="py-1">Rp</td>
                     <td className="py-1 text-right font-mono-num">
-                      {formatAngkaId(s.regSaldoBuku - s.saldoKasTunai)}
+                      {formatAngkaId(s.regSaldoBuku - s.regSaldoKas)}
                     </td>
                   </tr>
                 </tbody>
