@@ -15,7 +15,9 @@ import {
 } from '../types/rkas';
 import {
   HonorRecipientEntry,
+  MetodePembayaran,
   PenerimaanDanaEntry,
+  TarikTunaiEntry,
   RealisasiAnalysisDraftItem,
   RealisasiKategori,
   RealisasiLockedSnapshot,
@@ -574,6 +576,14 @@ export function serializeRealisasiMetaRows(
   pushChunkedMetaRows(rows, 'category_overrides', JSON.stringify(store.categoryOverrides || {}));
   pushChunkedMetaRows(rows, 'analysis_queue', JSON.stringify(store.analysisQueue || []));
   pushChunkedMetaRows(rows, 'si_doc_overrides', JSON.stringify(store.siDocOverrides || {}));
+  pushChunkedMetaRows(rows, 'tarik_tunai', JSON.stringify(store.tarikTunai || []));
+  const metodeMap: Record<string, MetodePembayaran> = {};
+  for (const tx of store.transactions || []) {
+    if (tx.metodePembayaran === 'TUNAI' || tx.metodePembayaran === 'NON_TUNAI') {
+      metodeMap[tx.id] = tx.metodePembayaran;
+    }
+  }
+  pushChunkedMetaRows(rows, 'tx_metode_pembayaran', JSON.stringify(metodeMap));
   if (store.siSettings) {
     pushChunkedMetaRows(rows, 'si_settings', JSON.stringify(store.siSettings));
   }
@@ -919,12 +929,19 @@ export function parseTabsToFullData(
         isHonorTransaction?: boolean;
         honorRecipients?: HonorRecipientEntry[];
       } | null>(metaRawMap.get(`honor_tx_meta__${txId}`), null);
+      const metodeMap = safeJsonParse<Record<string, MetodePembayaran>>(
+        metaRawMap.get('tx_metode_pembayaran'),
+        {}
+      );
+      const savedMetode = metodeMap[txId];
       return {
         id: txId,
         tanggal: stripLeadingApostrophe(r[1]),
         bulan: Math.min(12, Math.max(1, Number(r[2]) || 1)),
         noBukti: stripLeadingApostrophe(r[3]),
         jenisTransaksi: stripLeadingApostrophe(r[4]),
+        metodePembayaran:
+          savedMetode === 'TUNAI' || savedMetode === 'NON_TUNAI' ? savedMetode : undefined,
         vendorId: stripLeadingApostrophe(r[5]),
         vendorNama: stripLeadingApostrophe(r[6]),
         namaBank: stripLeadingApostrophe(r[7]),
@@ -992,6 +1009,10 @@ export function parseTabsToFullData(
     null
   );
   const siSettings: StandingInstructionSettings | undefined = parsedSiSettings || undefined;
+  const tarikTunai = safeJsonParse<TarikTunaiEntry[]>(
+    metaRawMap.get('tarik_tunai'),
+    []
+  );
   const lockedSnapshot = safeJsonParse<RealisasiLockedSnapshot | null>(
     metaRawMap.get('locked_snapshot'),
     null
@@ -1024,6 +1045,7 @@ export function parseTabsToFullData(
       siSettings,
       siDocOverrides,
       penerimaanDana: realisasiDana,
+      tarikTunai: Array.isArray(tarikTunai) ? tarikTunai : [],
     },
     lockedSnapshot,
   };

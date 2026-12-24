@@ -11,6 +11,7 @@ import {
   Copy,
   FileCode2,
   FileText,
+  Landmark,
   Loader2,
   Lock,
   Pencil,
@@ -22,14 +23,18 @@ import {
   ShoppingCart,
   Store,
   Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
+  BuktiPengadaanOverride,
   DEFAULT_JENIS_TRANSAKSI,
   DokumenPerencanaanOverride,
   EMPTY_REALISASI_STATE,
   HonorRecipientEntry,
+  MetodePembayaran,
   PenerimaanDanaEntry,
+  TarikTunaiEntry,
   REALISASI_KATEGORI_LIST,
   RealisasiAnalysisDraftItem,
   RealisasiKategori,
@@ -40,6 +45,8 @@ import {
   StandingInstructionDocOverride,
   StandingInstructionSettings,
   buildDefaultSiSettings,
+  computeKasSaldoSummary,
+  getTxMetodePembayaran,
   isHonorKodeKegiatan,
   normalizeNoBuktiKey,
 } from '../types/realisasi';
@@ -65,6 +72,7 @@ import { EditRealisasiTransactionModal } from './EditRealisasiTransactionModal';
 import { RealisasiRecapCharts } from './RealisasiRecapCharts';
 import { HonorRecipientsEditor } from './HonorRecipientsEditor';
 import { DokumenPerencanaanSheet } from './DokumenPerencanaanSheet';
+import { BuktiPengadaanDocId, BuktiPengadaanSuite } from './BuktiPengadaanSuite';
 
 interface RealisasiAnggaranViewProps {
   school: SchoolProfile;
@@ -141,6 +149,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const [txBulan, setTxBulan] = useState<number>(new Date().getMonth() + 1);
   const [txNoBukti, setTxNoBukti] = useState<string>('');
   const [txJenis, setTxJenis] = useState<string>(DEFAULT_JENIS_TRANSAKSI[1]); // Pembelanjaan Siplah
+  const [txMetodePembayaran, setTxMetodePembayaran] = useState<MetodePembayaran>('NON_TUNAI');
   const [txVendorId, setTxVendorId] = useState<string>('');
   const [txVendorNamaCustom, setTxVendorNamaCustom] = useState<string>('');
   const [txNamaBank, setTxNamaBank] = useState<string>('');
@@ -167,8 +176,9 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const [histJenisFilter, setHistJenisFilter] = useState<string>('ALL');
   const [histSearch, setHistSearch] = useState<string>('');
   const [viewingTx, setViewingTx] = useState<RealisasiTransaction | null>(null);
-  const [viewingTxTab, setViewingTxTab] = useState<'BUKTI' | 'PERENCANAAN' | 'BOTH'>('BUKTI');
+  const [viewingTxTab, setViewingTxTab] = useState<BuktiPengadaanDocId>('ALL');
   const [showPerencanaanEditor, setShowPerencanaanEditor] = useState<boolean>(false);
+  const [showBuktiEditor, setShowBuktiEditor] = useState<boolean>(false);
   const [editingTx, setEditingTx] = useState<RealisasiTransaction | null>(null);
   const [viewingSiNoBukti, setViewingSiNoBukti] = useState<string | null>(null);
   const [showSiSettings, setShowSiSettings] = useState<boolean>(false);
@@ -277,7 +287,9 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             siSettings: saved.siSettings,
             siDocOverrides: saved.siDocOverrides || {},
             perencanaanDocOverrides: saved.perencanaanDocOverrides || {},
+            buktiPengadaanOverrides: saved.buktiPengadaanOverrides || {},
             penerimaanDana: Array.isArray(saved.penerimaanDana) ? saved.penerimaanDana : [],
+            tarikTunai: Array.isArray(saved.tarikTunai) ? saved.tarikTunai : [],
           });
         }
       } catch {
@@ -290,6 +302,29 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       cancelled = true;
     };
   }, [syncVersion]);
+
+  // Enforce A4 Portrait, margin 1,5 cm (15mm), fit-all-columns when viewing proof documents
+  useEffect(() => {
+    if (!viewingTx) return;
+    const styleId = 'rkas-bukti-pengadaan-page-style';
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = `
+      @media print {
+        @page { size: A4 portrait; margin: 15mm; }
+        .doc-sheet-portrait { page: auto !important; width: 100% !important; max-width: 180mm !important; }
+      }
+    `;
+    return () => {
+      if (styleEl && styleEl.parentNode) {
+        styleEl.parentNode.removeChild(styleEl);
+      }
+    };
+  }, [viewingTx]);
 
   // Auto-save whenever store updates
   useEffect(() => {
@@ -359,6 +394,16 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const penerimaanEntries = useMemo(
     () => (Array.isArray(store.penerimaanDana) ? store.penerimaanDana : []),
     [store.penerimaanDana]
+  );
+
+  const tarikTunaiEntries = useMemo(
+    () => (Array.isArray(store.tarikTunai) ? store.tarikTunai : []),
+    [store.tarikTunai]
+  );
+
+  const kasSaldo = useMemo(
+    () => computeKasSaldoSummary(penerimaanEntries, tarikTunaiEntries, store.transactions),
+    [penerimaanEntries, tarikTunaiEntries, store.transactions]
   );
 
   const danaStats = useMemo(() => {
@@ -838,12 +883,37 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       ? validHonorRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.ppn) || 0)), 0)
       : Math.max(0, Math.round(Number(txPpn) || 0));
 
+    const totalRealisasiTx = validItems.reduce(
+      (a, b) => a + (Number(b.jumlahRealisasi) || 0),
+      0
+    );
+    const selectedSaldo =
+      txMetodePembayaran === 'TUNAI' ? kasSaldo.saldoTunai : kasSaldo.saldoNonTunai;
+    const metodeLabel =
+      txMetodePembayaran === 'TUNAI' ? 'Kas Tunai' : 'Non Tunai (Bank)';
+
+    if (selectedSaldo <= 0) {
+      showNotice(
+        `Saldo ${metodeLabel} sedang Rp 0. Transaksi tidak dapat dilakukan dengan metode ${txMetodePembayaran === 'TUNAI' ? 'Tunai' : 'Non Tunai'}. Silakan atur di tab 6. Penerimaan Dana.`,
+        false
+      );
+      return;
+    }
+    if (totalRealisasiTx > selectedSaldo) {
+      showNotice(
+        `Total transaksi (${formatRupiah(totalRealisasiTx)}) melebihi saldo ${metodeLabel} yang tersedia (${formatRupiah(selectedSaldo)}).`,
+        false
+      );
+      return;
+    }
+
     const newTx: RealisasiTransaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       tanggal: txTanggal || todayStr,
       bulan: txBulan || validItems[0].bulan,
       noBukti: txNoBukti.trim() || `BKT-${school.tahun_anggaran}-${String(store.transactions.length + 1).padStart(3, '0')}`,
       jenisTransaksi: txJenis || DEFAULT_JENIS_TRANSAKSI[0],
+      metodePembayaran: txMetodePembayaran,
       vendorId: pickedVendor?.id || '',
       vendorNama,
       keterangan: finalKeterangan,
@@ -859,7 +929,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       isHonorTransaction: txIsHonorMode || undefined,
       honorRecipients: txIsHonorMode ? validHonorRecipients : undefined,
       items: validItems.map((it) => ({ ...it })),
-      totalRealisasi: validItems.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0),
+      totalRealisasi: totalRealisasiTx,
       createdAt: new Date().toISOString(),
     };
 
@@ -988,6 +1058,30 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     });
   };
 
+  const handleSaveBuktiOverride = (
+    txId: string,
+    next: BuktiPengadaanOverride
+  ) => {
+    setStore((prev) => ({
+      ...prev,
+      buktiPengadaanOverrides: {
+        ...(prev.buktiPengadaanOverrides || {}),
+        [txId]: next,
+      },
+    }));
+  };
+
+  const handleResetBuktiOverride = (txId: string) => {
+    setStore((prev) => {
+      const nextMap = { ...(prev.buktiPengadaanOverrides || {}) };
+      delete nextMap[txId];
+      return {
+        ...prev,
+        buktiPengadaanOverrides: nextMap,
+      };
+    });
+  };
+
   const handleSavePenerimaanDana = (entry: PenerimaanDanaEntry, isEdit: boolean) => {
     setStore((prev) => {
       const list = Array.isArray(prev.penerimaanDana) ? prev.penerimaanDana : [];
@@ -1011,6 +1105,31 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       penerimaanDana: (prev.penerimaanDana || []).filter((e) => e.id !== id),
     }));
     showNotice('Catatan penerimaan dana dihapus.');
+  };
+
+  const handleSaveTarikTunai = (entry: TarikTunaiEntry, isEdit: boolean) => {
+    setStore((prev) => {
+      const list = Array.isArray(prev.tarikTunai) ? prev.tarikTunai : [];
+      return {
+        ...prev,
+        tarikTunai: isEdit
+          ? list.map((e) => (e.id === entry.id ? entry : e))
+          : [entry, ...list],
+      };
+    });
+    showNotice(
+      isEdit
+        ? `Data tarik tunai "${entry.noReferensi}" diperbarui.`
+        : `Tarik tunai ${formatRupiah(entry.jumlah)} berhasil dipindahkan ke Kas Tunai.`
+    );
+  };
+
+  const handleDeleteTarikTunai = (id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      tarikTunai: (prev.tarikTunai || []).filter((e) => e.id !== id),
+    }));
+    showNotice('Catatan tarik tunai dihapus.');
   };
 
   const filteredHistory = useMemo(() => {
@@ -1259,21 +1378,27 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
           <div className="text-lg font-semibold font-mono-num text-slate-900 mt-1">
             {formatRupiah(kpis.totalSisa)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
-            {danaStats.totalTerima > 0 ? (
-              <span>
-                Saldo Kas:{' '}
-                <strong
-                  className={
-                    danaStats.saldoKas < 0 ? 'text-red-700' : 'text-emerald-700'
-                  }
-                >
-                  {formatRupiah(danaStats.saldoKas)}
-                </strong>
-              </span>
-            ) : (
-              `${store.transactions.length} transaksi realisasi tercatat`
-            )}
+          <div className="text-[11px] text-slate-500 mt-1 space-y-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span>Non Tunai (Bank):</span>
+              <strong
+                className={`font-mono-num ${
+                  kasSaldo.saldoNonTunai <= 0 ? 'text-red-700' : 'text-blue-900'
+                }`}
+              >
+                {formatRupiah(kasSaldo.saldoNonTunai)}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>Kas Tunai:</span>
+              <strong
+                className={`font-mono-num ${
+                  kasSaldo.saldoTunai <= 0 ? 'text-amber-700' : 'text-emerald-700'
+                }`}
+              >
+                {formatRupiah(kasSaldo.saldoTunai)}
+              </strong>
+            </div>
           </div>
         </div>
       </div>
@@ -1678,6 +1803,80 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                         </button>
                       </div>
                     )}
+                  </div>
+
+                  {/* Metode Pembayaran: Non Tunai / Tunai */}
+                  <div className="md:col-span-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-medium text-slate-600">
+                        Metode Pembayaran *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setTab('DANA')}
+                        className="text-[11px] font-medium text-blue-900 hover:underline"
+                      >
+                        Kelola Saldo / Tarik Tunai →
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(['NON_TUNAI', 'TUNAI'] as const).map((m) => {
+                        const isTunai = m === 'TUNAI';
+                        const saldo = isTunai ? kasSaldo.saldoTunai : kasSaldo.saldoNonTunai;
+                        const isEmpty = saldo <= 0;
+                        const isShort = !isEmpty && queueTotal > saldo;
+                        const selected = txMetodePembayaran === m;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setTxMetodePembayaran(m)}
+                            className={`flex items-start gap-2 px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                              selected
+                                ? isEmpty || isShort
+                                  ? 'bg-red-50 border-red-400 text-red-900'
+                                  : isTunai
+                                  ? 'bg-emerald-50 border-emerald-500 text-emerald-950'
+                                  : 'bg-blue-50 border-blue-500 text-blue-950'
+                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            {isTunai ? (
+                              <Wallet
+                                className={`w-4 h-4 mt-0.5 shrink-0 ${
+                                  isEmpty || isShort ? 'text-red-600' : 'text-emerald-700'
+                                }`}
+                              />
+                            ) : (
+                              <Landmark
+                                className={`w-4 h-4 mt-0.5 shrink-0 ${
+                                  isEmpty || isShort ? 'text-red-600' : 'text-blue-800'
+                                }`}
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-semibold leading-tight flex items-center gap-1.5">
+                                <span>{isTunai ? 'Tunai' : 'Non Tunai'}</span>
+                                {isEmpty && (
+                                  <span className="px-1 py-0.5 text-[9px] font-bold bg-red-100 text-red-700 rounded">
+                                    Kosong
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                className={`text-[10px] font-mono-num leading-tight mt-0.5 ${
+                                  isEmpty || isShort
+                                    ? 'text-red-700 font-semibold'
+                                    : 'text-slate-600'
+                                }`}
+                              >
+                                Saldo: {formatRupiah(saldo)}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {/* Vendor / Penyedia */}
@@ -2102,21 +2301,63 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className="text-right">
-                      <div className="text-[11px] text-slate-500">Total Realisasi Transaksi</div>
-                      <div className="text-base font-bold font-mono-num text-slate-900">
-                        {formatRupiah(queueTotal)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleSaveTransaction}
-                      className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Simpan Realisasi</span>
-                    </button>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    {(() => {
+                      const activeSaldo =
+                        txMetodePembayaran === 'TUNAI'
+                          ? kasSaldo.saldoTunai
+                          : kasSaldo.saldoNonTunai;
+                      const metodeLabel =
+                        txMetodePembayaran === 'TUNAI' ? 'Kas Tunai' : 'Non Tunai (Bank)';
+                      const blocked = activeSaldo <= 0 || queueTotal > activeSaldo;
+                      return (
+                        <>
+                          {blocked && (
+                            <div className="text-[11px] text-red-700 font-medium flex items-center gap-1.5">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {activeSaldo <= 0
+                                  ? `Saldo ${metodeLabel} Rp 0 — tidak dapat bertransaksi.`
+                                  : `Saldo ${metodeLabel} kurang (${formatRupiah(activeSaldo)}).`}
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex items-center gap-3">
+                            <div className="text-right">
+                              <div className="text-[11px] text-slate-500">
+                                Total Realisasi ·{' '}
+                                <span
+                                  className={`font-semibold ${
+                                    txMetodePembayaran === 'TUNAI'
+                                      ? 'text-emerald-700'
+                                      : 'text-blue-800'
+                                  }`}
+                                >
+                                  {txMetodePembayaran === 'TUNAI' ? 'Tunai' : 'Non Tunai'}
+                                </span>
+                              </div>
+                              <div className="text-base font-bold font-mono-num text-slate-900">
+                                {formatRupiah(queueTotal)}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleSaveTransaction}
+                              disabled={blocked}
+                              title={
+                                blocked
+                                  ? `Saldo ${metodeLabel} tidak mencukupi. Atur di tab 6. Penerimaan Dana.`
+                                  : 'Simpan transaksi realisasi'
+                              }
+                              className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>Simpan Realisasi</span>
+                            </button>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -2256,8 +2497,17 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                             {formatTanggalIndo(tx.tanggal)} · {MONTH_SHORT[tx.bulan - 1]}
                           </div>
                         </td>
-                        <td className="px-4 py-2.5 whitespace-nowrap font-medium text-blue-900">
-                          {tx.jenisTransaksi}
+                        <td className="px-4 py-2.5 whitespace-nowrap">
+                          <div className="font-medium text-blue-900">{tx.jenisTransaksi}</div>
+                          <span
+                            className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded border ${
+                              getTxMetodePembayaran(tx) === 'TUNAI'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : 'bg-blue-50 text-blue-800 border-blue-200'
+                            }`}
+                          >
+                            {getTxMetodePembayaran(tx) === 'TUNAI' ? 'Tunai' : 'Non Tunai'}
+                          </span>
                         </td>
                         <td className="px-4 py-2.5">
                           <div className="font-medium text-slate-900 flex flex-wrap items-center gap-1.5">
@@ -2318,8 +2568,20 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => setViewingTx(tx)}
-                              title="Lihat bukti realisasi / cetak"
+                              onClick={() => {
+                                const isSiplah = (tx.jenisTransaksi || '')
+                                  .toLowerCase()
+                                  .includes('siplah');
+                                setViewingTx(tx);
+                                setViewingTxTab(isSiplah ? 'PERENCANAAN' : 'ALL');
+                                setShowBuktiEditor(false);
+                                setShowPerencanaanEditor(false);
+                              }}
+                              title={
+                                (tx.jenisTransaksi || '').toLowerCase().includes('siplah')
+                                  ? 'Lihat Dokumen Perencanaan (SIPLah)'
+                                  : 'Lihat dokumen bukti pengadaan & Dokumen Perencanaan / cetak'
+                              }
                               className="p-1.5 text-slate-700 hover:bg-slate-100 rounded"
                             >
                               <Printer className="w-3.5 h-3.5" />
@@ -2553,24 +2815,47 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
         <PenerimaanDanaTab
           school={school}
           entries={penerimaanEntries}
+          tarikTunaiEntries={tarikTunaiEntries}
           paguT1={danaStats.paguT1}
           paguT2={danaStats.paguT2}
           realisasiT1={danaStats.realisasiT1}
           realisasiT2={danaStats.realisasiT2}
+          belanjaTunai={kasSaldo.belanjaTunai}
+          belanjaNonTunai={kasSaldo.belanjaNonTunai}
           onAddOrUpdate={handleSavePenerimaanDana}
           onDelete={handleDeletePenerimaanDana}
+          onAddOrUpdateTarikTunai={handleSaveTarikTunai}
+          onDeleteTarikTunai={handleDeleteTarikTunai}
         />
       )}
 
       </div>
 
       {/* Detail / Printable Receipt Modal */}
-      {viewingTx && (
+      {viewingTx && (() => {
+        const isSiplahTx = (viewingTx.jenisTransaksi || '').toLowerCase().includes('siplah');
+        const effectiveTab: BuktiPengadaanDocId = isSiplahTx ? 'PERENCANAAN' : viewingTxTab;
+        const tabList: Array<{ id: BuktiPengadaanDocId; label: string }> = isSiplahTx
+          ? [{ id: 'PERENCANAAN', label: 'Dokumen Perencanaan' }]
+          : [
+              { id: 'ALL', label: 'Semua (7 Dokumen)' },
+              { id: 'SP', label: '1. Surat Pesanan (SP)' },
+              { id: 'BAST', label: '2. BAST' },
+              { id: 'GAMBAR_BAST', label: '3. Gambar BAST' },
+              { id: 'SHP', label: '4. Hasil Pemeriksaan' },
+              { id: 'PROFORMA', label: '5. Proforma Invoice' },
+              { id: 'INVOICE', label: '6. Invoice' },
+              { id: 'KUITANSI', label: '7. Kuitansi' },
+              { id: 'PERENCANAAN', label: 'Dokumen Perencanaan' },
+            ];
+
+        return (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 print:static print:bg-white print:p-0">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto print:shadow-none print:border-0 print:max-w-none print:max-h-none">
-            <div className="no-print px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-5xl max-h-[92vh] overflow-y-auto print:shadow-none print:border-0 print:max-w-none print:max-h-none print:overflow-visible">
+            <div className="no-print sticky top-0 z-30 bg-white px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm font-semibold text-slate-900">
-                Rincian Bukti Realisasi: {viewingTx.noBukti}
+                {isSiplahTx ? 'Dokumen Perencanaan (SIPLah)' : 'Dokumen Bukti Pengadaan'}:{' '}
+                {viewingTx.noBukti}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -2580,19 +2865,18 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>
-                    {viewingTxTab === 'BOTH'
-                      ? 'Cetak Semua (2 Hal)'
-                      : viewingTxTab === 'PERENCANAAN'
-                      ? 'Cetak Perencanaan'
-                      : 'Cetak'}
+                    {effectiveTab === 'ALL'
+                      ? 'Cetak Semua (7 Dokumen)'
+                      : 'Cetak / Simpan PDF'}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setViewingTx(null);
-                    setViewingTxTab('BUKTI');
+                    setViewingTxTab('ALL');
                     setShowPerencanaanEditor(false);
+                    setShowBuktiEditor(false);
                   }}
                   className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-md"
                 >
@@ -2601,167 +2885,49 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               </div>
             </div>
 
-            <div className="no-print px-5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-1.5">
-              {([
-                { id: 'BUKTI', label: 'Bukti Realisasi' },
-                { id: 'PERENCANAAN', label: 'Dokumen Perencanaan' },
-                { id: 'BOTH', label: 'Keduanya (2 Halaman)' },
-              ] as const).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setViewingTxTab(t.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
-                    viewingTxTab === t.id
-                      ? 'bg-blue-900 text-white border-blue-900'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+            <div className="no-print sticky top-[57px] z-20 px-5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {tabList.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setViewingTxTab(t.id)}
+                    className={`px-2.5 py-1.5 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap ${
+                      effectiveTab === t.id
+                        ? 'bg-blue-900 text-white border-blue-900'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              {isSiplahTx && (
+                <span className="text-[11px] text-slate-600">
+                  Transaksi <strong>SIPLah</strong>: bukti SP/BAST/Invoice/Kuitansi terbit resmi dari platform SIPLah.
+                </span>
+              )}
             </div>
 
-            {(viewingTxTab === 'BUKTI' || viewingTxTab === 'BOTH') && (
-            <div className="p-6 space-y-4 text-xs text-black">
-              <div className="text-center border-b-2 border-black pb-3">
-                <div className="text-sm font-bold uppercase">{school.nama_sekolah}</div>
-                <div className="text-xs font-semibold uppercase mt-0.5">
-                  BUKTI REALISASI BELANJA RKAS TA {school.tahun_anggaran}
-                </div>
+            {!isSiplahTx && effectiveTab !== 'PERENCANAAN' && (
+              <div className="p-4 print:p-0">
+                <BuktiPengadaanSuite
+                  activeDoc={effectiveTab}
+                  transaction={viewingTx}
+                  school={school}
+                  vendor={store.vendors.find((v) => v.id === viewingTx.vendorId)}
+                  siSettings={effectiveSiSettings}
+                  override={store.buktiPengadaanOverrides?.[viewingTx.id]}
+                  showEditor={showBuktiEditor}
+                  onToggleEditor={() => setShowBuktiEditor((v) => !v)}
+                  onChangeOverride={(next) => handleSaveBuktiOverride(viewingTx.id, next)}
+                  onResetOverride={() => handleResetBuktiOverride(viewingTx.id)}
+                />
               </div>
-
-              <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
-                <div><strong>No. Bukti:</strong> {viewingTx.noBukti}</div>
-                <div><strong>Tanggal:</strong> {formatTanggalIndo(viewingTx.tanggal)} ({MONTH_NAMES[viewingTx.bulan - 1]})</div>
-                <div><strong>Jenis Transaksi:</strong> {viewingTx.jenisTransaksi}</div>
-                <div><strong>Vendor / Penerima:</strong> {viewingTx.vendorNama}</div>
-                {viewingTx.nomorPo && (
-                  <div className="col-span-2"><strong>Nomor PO (SIPLah):</strong> {viewingTx.nomorPo}</div>
-                )}
-                {viewingTx.keterangan && (
-                  <div className="col-span-2"><strong>Keterangan:</strong> {viewingTx.keterangan}</div>
-                )}
-              </div>
-
-              <table className="doc-table text-[11px]">
-                <thead>
-                  <tr className="bg-white">
-                    <th className="px-2 py-1.5 text-center w-[32px]">No</th>
-                    <th className="px-2 py-1.5 text-left">Uraian Barang / Kegiatan</th>
-                    <th className="px-2 py-1.5 text-left">Kategori</th>
-                    <th className="px-2 py-1.5 text-right whitespace-nowrap">Rencana (Rp)</th>
-                    <th className="px-2 py-1.5 text-right whitespace-nowrap">Realisasi (Rp)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {viewingTx.items.map((it, idx) => (
-                    <tr key={it.key} className="bg-white">
-                      <td className="px-2 py-1.5 text-center">{idx + 1}</td>
-                      <td className="px-2 py-1.5">
-                        <div className="font-semibold">{it.namaBarang}</div>
-                        <div className="text-[10px]">{it.kodeAnggaran} · {it.uraianKegiatan}</div>
-                      </td>
-                      <td className="px-2 py-1.5">{it.kategori}</td>
-                      <td className="px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
-                        {formatRupiah(it.jumlahRencana)}
-                      </td>
-                      <td className="px-2 py-1.5 text-right font-mono-num font-semibold whitespace-nowrap">
-                        {formatRupiah(it.jumlahRealisasi)}
-                      </td>
-                    </tr>
-                  ))}
-                  <tr className="font-bold bg-white">
-                    <td colSpan={4} className="px-2 py-1.5 text-right uppercase">
-                      Total Realisasi
-                    </td>
-                    <td className="px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
-                      {formatRupiah(viewingTx.totalRealisasi)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-
-              {viewingTx.honorRecipients && viewingTx.honorRecipients.length > 0 && (
-                <div className="pt-2 space-y-1.5">
-                  <div className="text-[11px] font-bold uppercase text-black">
-                    Daftar Penerima Honorarium (Kode Kegiatan 07.12.) — {viewingTx.honorRecipients.length} Orang
-                  </div>
-                  <table className="doc-table text-[10.5px]">
-                    <thead>
-                      <tr className="bg-white">
-                        <th className="px-2 py-1 text-center w-[28px]">No</th>
-                        <th className="px-2 py-1 text-left">Nama Penerima</th>
-                        <th className="px-2 py-1 text-left">Jabatan</th>
-                        <th className="px-2 py-1 text-left">Bank / Rekening</th>
-                        <th className="px-2 py-1 text-right whitespace-nowrap">Bruto (Rp)</th>
-                        <th className="px-2 py-1 text-right whitespace-nowrap">PPh/PPn (Rp)</th>
-                        <th className="px-2 py-1 text-right whitespace-nowrap">Netto (Rp)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {viewingTx.honorRecipients.map((rec, i) => {
-                        const tax = (Number(rec.pph) || 0) + (Number(rec.ppn) || 0);
-                        const netto = Math.max(0, (Number(rec.jumlahBruto) || 0) - tax);
-                        return (
-                          <tr key={rec.id} className="bg-white">
-                            <td className="px-2 py-1 text-center">{i + 1}</td>
-                            <td className="px-2 py-1 font-medium">{rec.nama}</td>
-                            <td className="px-2 py-1">{rec.jabatan || '-'}</td>
-                            <td className="px-2 py-1 font-mono-num">
-                              {rec.namaBank || 'BJB'} {rec.noRekening || '-'}
-                            </td>
-                            <td className="px-2 py-1 text-right font-mono-num whitespace-nowrap">
-                              {formatRupiah(rec.jumlahBruto)}
-                            </td>
-                            <td className="px-2 py-1 text-right font-mono-num whitespace-nowrap">
-                              {formatRupiah(tax)}
-                            </td>
-                            <td className="px-2 py-1 text-right font-mono-num font-semibold whitespace-nowrap">
-                              {formatRupiah(netto)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {viewingTx.items.some((i) => i.jumlahRealisasi > i.jumlahRencana) && (
-                <div className="flex items-center gap-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 no-print">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Terdapat item dengan realisasi melebihi nominal rencana bulanan.</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-8 pt-6 text-center text-xs">
-                <div>
-                  <div>Mengetahui,</div>
-                  <div>Kepala Sekolah,</div>
-                  <div className="h-14" />
-                  <div className="font-bold underline">{school.nama_kepsek}</div>
-                  <div>NIP. {school.nip_kepsek || '-'}</div>
-                </div>
-                <div>
-                  <div>Bendahara,</div>
-                  <div className="invisible">-</div>
-                  <div className="h-14" />
-                  <div className="font-bold underline">{school.nama_bendahara}</div>
-                  <div>NIP. {school.nip_bendahara || '-'}</div>
-                </div>
-              </div>
-            </div>
             )}
 
-            {(viewingTxTab === 'PERENCANAAN' || viewingTxTab === 'BOTH') && (
-              <div
-                className={`p-6 print:p-4 ${
-                  viewingTxTab === 'BOTH'
-                    ? 'border-t-2 border-dashed border-slate-300 print:border-t-0 break-before-page'
-                    : ''
-                }`}
-              >
+            {effectiveTab === 'PERENCANAAN' && (
+              <div className="p-6 print:p-0">
                 <DokumenPerencanaanSheet
                   transaction={viewingTx}
                   school={school}
@@ -2777,7 +2943,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Standing Instruction Preview & Print Modal */}
       {activeSiGroup && (
@@ -2814,6 +2981,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
           honorEntries={honorEntries}
           previousTransactions={store.transactions}
           tahunAnggaran={school.tahun_anggaran}
+          saldoTunai={kasSaldo.saldoTunai}
+          saldoNonTunai={kasSaldo.saldoNonTunai}
           onSave={handleSaveEditedTransaction}
           onClose={() => setEditingTx(null)}
         />

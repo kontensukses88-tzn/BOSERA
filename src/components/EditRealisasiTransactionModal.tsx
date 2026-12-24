@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Save, Trash2, X } from 'lucide-react';
 import {
   HonorRecipientEntry,
+  MetodePembayaran,
   REALISASI_KATEGORI_LIST,
   RealisasiKategori,
   RealisasiTransaction,
   RealisasiTransactionItem,
   RealisasiVendor,
+  getTxMetodePembayaran,
 } from '../types/realisasi';
 import { HonorEntry } from '../types/rkas';
 import { MONTH_NAMES, MONTH_SHORT, formatRupiah } from '../utils/rkasMath';
@@ -20,6 +22,8 @@ interface EditRealisasiTransactionModalProps {
   honorEntries?: HonorEntry[];
   previousTransactions?: RealisasiTransaction[];
   tahunAnggaran?: number;
+  saldoTunai?: number;
+  saldoNonTunai?: number;
   onSave: (updated: RealisasiTransaction) => void;
   onClose: () => void;
 }
@@ -33,6 +37,8 @@ export const EditRealisasiTransactionModal: React.FC<
   honorEntries = [],
   previousTransactions = [],
   tahunAnggaran = 2027,
+  saldoTunai,
+  saldoNonTunai,
   onSave,
   onClose,
 }) => {
@@ -40,6 +46,8 @@ export const EditRealisasiTransactionModal: React.FC<
   const [bulan, setBulan] = useState(transaction.bulan);
   const [noBukti, setNoBukti] = useState(transaction.noBukti);
   const [jenisTransaksi, setJenisTransaksi] = useState(transaction.jenisTransaksi);
+  const prevMetode = getTxMetodePembayaran(transaction);
+  const [metodePembayaran, setMetodePembayaran] = useState<MetodePembayaran>(prevMetode);
   const [vendorId, setVendorId] = useState(transaction.vendorId || '');
   const [vendorNamaCustom, setVendorNamaCustom] = useState(
     transaction.vendorId && vendors.some((v) => v.id === transaction.vendorId)
@@ -211,6 +219,26 @@ export const EditRealisasiTransactionModal: React.FC<
       }
     }
 
+    const nextTotal = validItems.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0);
+    if (saldoTunai !== undefined && saldoNonTunai !== undefined) {
+      const prevAmount = Number(transaction.totalRealisasi) || 0;
+      const availableTunai = saldoTunai + (prevMetode === 'TUNAI' ? prevAmount : 0);
+      const availableNonTunai = saldoNonTunai + (prevMetode === 'NON_TUNAI' ? prevAmount : 0);
+      const selectedAvailable = metodePembayaran === 'TUNAI' ? availableTunai : availableNonTunai;
+      if (selectedAvailable <= 0) {
+        setError(
+          `Saldo ${metodePembayaran === 'TUNAI' ? 'Kas Tunai' : 'Non Tunai'} Rp 0. Transaksi tidak dapat disimpan dengan metode ${metodePembayaran === 'TUNAI' ? 'Tunai' : 'Non Tunai'}.`
+        );
+        return;
+      }
+      if (nextTotal > selectedAvailable) {
+        setError(
+          `Total transaksi (${formatRupiah(nextTotal)}) melebihi saldo ${metodePembayaran === 'TUNAI' ? 'Kas Tunai' : 'Non Tunai'} yang tersedia (${formatRupiah(selectedAvailable)}).`
+        );
+        return;
+      }
+    }
+
     const pickedVendor = isHonorMode ? undefined : vendors.find((v) => v.id === vendorId);
     onSave({
       ...transaction,
@@ -218,6 +246,7 @@ export const EditRealisasiTransactionModal: React.FC<
       bulan: bulan || transaction.bulan,
       noBukti: cleanNoBukti,
       jenisTransaksi: jenisTransaksi.trim() || transaction.jenisTransaksi,
+      metodePembayaran,
       vendorId: pickedVendor?.id || '',
       vendorNama: finalVendorNama,
       namaBank: isHonorMode ? '' : namaBank.trim() || pickedVendor?.namaBank || 'BJB',
@@ -234,7 +263,7 @@ export const EditRealisasiTransactionModal: React.FC<
       isHonorTransaction: isHonorMode || undefined,
       honorRecipients: isHonorMode ? validRecipients : undefined,
       items: validItems,
-      totalRealisasi: validItems.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0),
+      totalRealisasi: nextTotal,
     });
   };
 
@@ -324,6 +353,55 @@ export const EditRealisasiTransactionModal: React.FC<
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Metode Pembayaran
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['NON_TUNAI', 'TUNAI'] as const).map((m) => {
+                  const prevAmount = Number(transaction.totalRealisasi) || 0;
+                  const avail =
+                    saldoTunai !== undefined && saldoNonTunai !== undefined
+                      ? m === 'TUNAI'
+                        ? saldoTunai + (prevMetode === 'TUNAI' ? prevAmount : 0)
+                        : saldoNonTunai + (prevMetode === 'NON_TUNAI' ? prevAmount : 0)
+                      : null;
+                  const active = metodePembayaran === m;
+                  const empty = avail !== null && avail <= 0;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        setMetodePembayaran(m);
+                        setError('');
+                      }}
+                      className={`px-2.5 py-1.5 rounded-md border text-left transition-colors ${
+                        active
+                          ? m === 'TUNAI'
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-950'
+                            : 'bg-blue-50 border-blue-500 text-blue-950'
+                          : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="text-[11px] font-semibold leading-tight">
+                        {m === 'TUNAI' ? 'Tunai' : 'Non Tunai'}
+                      </div>
+                      {avail !== null && (
+                        <div
+                          className={`text-[10px] font-mono-num leading-tight mt-0.5 ${
+                            empty ? 'text-red-600 font-semibold' : 'text-slate-500'
+                          }`}
+                        >
+                          Saldo: {formatRupiah(avail)}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="md:col-span-2 space-y-1">

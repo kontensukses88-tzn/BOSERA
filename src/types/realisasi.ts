@@ -102,12 +102,15 @@ export interface RealisasiTransactionItem {
   jumlahRealisasi: number;
 }
 
+export type MetodePembayaran = 'NON_TUNAI' | 'TUNAI';
+
 export interface RealisasiTransaction {
   id: string;
   tanggal: string; // YYYY-MM-DD
   bulan: number; // 1..12
   noBukti: string;
   jenisTransaksi: string;
+  metodePembayaran?: MetodePembayaran;
   vendorId: string;
   vendorNama: string;
   keterangan: string;
@@ -176,6 +179,69 @@ export interface PenerimaanDanaEntry {
   createdAt: string;
 }
 
+export interface TarikTunaiEntry {
+  id: string;
+  tanggal: string; // YYYY-MM-DD
+  noReferensi: string;
+  jumlah: number;
+  keterangan: string;
+  createdAt: string;
+}
+
+export function getTxMetodePembayaran(
+  tx: Pick<RealisasiTransaction, 'metodePembayaran'>
+): MetodePembayaran {
+  return tx.metodePembayaran === 'TUNAI' ? 'TUNAI' : 'NON_TUNAI';
+}
+
+export interface KasSaldoSummary {
+  totalTerimaNonTunai: number;
+  totalTarikTunai: number;
+  belanjaTunai: number;
+  belanjaNonTunai: number;
+  totalBelanja: number;
+  saldoTunai: number;
+  saldoNonTunai: number;
+  totalSaldo: number;
+}
+
+export function computeKasSaldoSummary(
+  penerimaanDana: PenerimaanDanaEntry[] | undefined,
+  tarikTunai: TarikTunaiEntry[] | undefined,
+  transactions: RealisasiTransaction[] | undefined
+): KasSaldoSummary {
+  const totalTerimaNonTunai = (penerimaanDana || []).reduce(
+    (sum, e) => sum + (Number(e.jumlah) || 0),
+    0
+  );
+  const totalTarikTunai = (tarikTunai || []).reduce(
+    (sum, e) => sum + (Number(e.jumlah) || 0),
+    0
+  );
+  let belanjaTunai = 0;
+  let belanjaNonTunai = 0;
+  for (const tx of transactions || []) {
+    const amt = Number(tx.totalRealisasi) || 0;
+    if (getTxMetodePembayaran(tx) === 'TUNAI') {
+      belanjaTunai += amt;
+    } else {
+      belanjaNonTunai += amt;
+    }
+  }
+  const saldoTunai = totalTarikTunai - belanjaTunai;
+  const saldoNonTunai = totalTerimaNonTunai - totalTarikTunai - belanjaNonTunai;
+  return {
+    totalTerimaNonTunai,
+    totalTarikTunai,
+    belanjaTunai,
+    belanjaNonTunai,
+    totalBelanja: belanjaTunai + belanjaNonTunai,
+    saldoTunai,
+    saldoNonTunai,
+    totalSaldo: saldoTunai + saldoNonTunai,
+  };
+}
+
 export interface DokumenPerencanaanOverride {
   noPesanan?: string;
   namaSatuanPendidikan?: string;
@@ -193,6 +259,57 @@ export interface DokumenPerencanaanOverride {
   pelaksanaNip?: string;
 }
 
+export interface BuktiPengadaanOverride {
+  mitraNama?: string;
+  mitraPerusahaan?: string;
+  mitraNpwp?: string;
+  mitraUrl?: string;
+  paketPesanan?: string;
+  nomorSp?: string;
+  kodeTransaksi?: string;
+  tanggalSp?: string; // YYYY-MM-DD
+  tanggalNegosiasi?: string;
+  waktuPengerjaanHari?: number;
+  waktuPengirimanHari?: number;
+  tanggalBast?: string; // YYYY-MM-DD
+  tanggalBayar?: string; // YYYY-MM-DD
+  tanggalVerifikasi?: string; // YYYY-MM-DD
+  bayarSebelum?: string;
+  virtualAccount?: string;
+  metodePengiriman?: string;
+  catatanPenjual?: string;
+  // Penyedia
+  penyediaNama?: string;
+  penyediaAlamat?: string;
+  penyediaKontak?: string;
+  penyediaNpwp?: string;
+  penyediaPenandatangan?: string;
+  penyediaJabatan?: string;
+  // Satdik / Pemeriksa
+  satdikPerwakilan?: string;
+  satdikAlamat?: string;
+  satdikKontak?: string;
+  satdikNpwp?: string;
+  pemeriksaNama?: string;
+  pemeriksaNip?: string;
+  kota?: string;
+  sumberDana?: string;
+  // Pajak & Ongkir
+  biayaPengiriman?: number;
+  aktifkanPpn?: boolean;
+  tarifPph22Persen?: number;
+  // Lampiran foto BAST (compressed data URLs)
+  gambarBastDataUrls?: string[];
+  // Custom nomor dokumen
+  nomorBast?: string;
+  nomorShp?: string;
+  nomorProforma?: string;
+  nomorInvoice?: string;
+  nomorKuitansi?: string;
+  // Per-item kondisi rusak override keyed by item.key
+  itemRusak?: Record<string, number>;
+}
+
 export interface RealisasiStoreState {
   vendors: RealisasiVendor[];
   customJenisTransaksi: string[];
@@ -202,7 +319,9 @@ export interface RealisasiStoreState {
   siSettings?: StandingInstructionSettings;
   siDocOverrides?: Record<string, StandingInstructionDocOverride>;
   perencanaanDocOverrides?: Record<string, DokumenPerencanaanOverride>;
+  buktiPengadaanOverrides?: Record<string, BuktiPengadaanOverride>;
   penerimaanDana?: PenerimaanDanaEntry[];
+  tarikTunai?: TarikTunaiEntry[];
 }
 
 export const EMPTY_REALISASI_STATE: RealisasiStoreState = {
@@ -213,7 +332,9 @@ export const EMPTY_REALISASI_STATE: RealisasiStoreState = {
   transactions: [],
   siDocOverrides: {},
   perencanaanDocOverrides: {},
+  buktiPengadaanOverrides: {},
   penerimaanDana: [],
+  tarikTunai: [],
 };
 
 export function normalizeNoBuktiKey(noBukti: string): string {

@@ -481,16 +481,14 @@ export default function App() {
               setMobileMenuOpen(false);
             }}
             className="flex items-center gap-2.5 min-w-0 text-left group"
+            title="BOSERA — BOS Elektronik, Realisasi & Akuntansi"
           >
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-sm shrink-0">
-              SR
-            </div>
             <div className="min-w-0">
               <div className="text-sm font-bold tracking-tight text-white whitespace-nowrap leading-none">
-                SI-RKAS 2027
+                BOSERA
               </div>
-              <div className="text-[10px] text-sky-300/90 truncate mt-1">
-                Keuangan Sekolah
+              <div className="text-[9px] text-sky-300/90 leading-[1.2] mt-0.5">
+                BOS Elektronik, Realisasi &amp; Akuntansi
               </div>
             </div>
           </button>
