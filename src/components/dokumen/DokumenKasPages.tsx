@@ -75,6 +75,10 @@ export interface KasMonthSummary {
   suratBerharga: number;
   subJumlahBankDll: number;
   saldoNonTunai: number;
+  saldoKasTunai: number;
+  regPenerimaan: number;
+  regPengeluaran: number;
+  regSaldoBuku: number;
   saldoKas: number;
   perbedaan: number;
   penjelasanPerbedaan: string;
@@ -97,40 +101,57 @@ export function computeKasMonthSummary(opts: {
 
   const sisaLalu = Number(settings.sisaTahunLalu) || 0;
 
-  // Penerimaan cumulative through end of `month`
-  let autoPenerimaan = sisaLalu;
+  // Penerimaan cumulative through end of `month` and previous month (`month - 1`)
+  let prevPenerimaan = sisaLalu;
+  let monthPenerimaan = 0;
   if (source === 'realisasi' && realisasi?.penerimaanDana && realisasi.penerimaanDana.length > 0) {
     for (const entry of realisasi.penerimaanDana) {
       const m = extractMonthFromIso(entry.tanggal);
-      if (m !== null ? m <= month : entry.tahap === 1 || month >= 7) {
-        autoPenerimaan += Number(entry.jumlah) || 0;
+      const amt = Number(entry.jumlah) || 0;
+      const entryMonth = m !== null ? m : entry.tahap === 1 ? 1 : 7;
+      if (entryMonth < month) {
+        prevPenerimaan += amt;
+      } else if (entryMonth === month) {
+        monthPenerimaan += amt;
       }
     }
   } else {
-    autoPenerimaan += month <= 6 ? agg.paguT1 : agg.paguT1 + agg.paguT2;
+    const cumPrev = month <= 1 ? 0 : month - 1 <= 6 ? agg.paguT1 : agg.paguT1 + agg.paguT2;
+    const cumCurr = month <= 6 ? agg.paguT1 : agg.paguT1 + agg.paguT2;
+    prevPenerimaan += cumPrev;
+    monthPenerimaan = Math.max(0, cumCurr - cumPrev);
   }
+  const autoPenerimaan = prevPenerimaan + monthPenerimaan;
 
-  // Pengeluaran cumulative through end of `month`
-  let autoPengeluaran = 0;
+  // Pengeluaran previous months (`< month`), selected month (`=== month`), and cumulative (`<= month`)
+  let prevPengeluaran = 0;
+  let monthPengeluaran = 0;
   let cumBelanjaTunai = 0;
   if (source === 'realisasi') {
     for (const tx of realisasi?.transactions || []) {
-      if (tx.bulan <= month) {
-        const amt = Number(tx.totalRealisasi) || 0;
-        autoPengeluaran += amt;
-        if (getTxMetodePembayaran(tx) === 'TUNAI') {
-          cumBelanjaTunai += amt;
-        }
+      const amt = Number(tx.totalRealisasi) || 0;
+      if (tx.bulan < month) {
+        prevPengeluaran += amt;
+      } else if (tx.bulan === month) {
+        monthPengeluaran += amt;
+      }
+      if (tx.bulan <= month && getTxMetodePembayaran(tx) === 'TUNAI') {
+        cumBelanjaTunai += amt;
       }
     }
   } else {
     for (const it of items) {
       for (let m = 1; m <= month; m++) {
         const entry = it.months[String(m)];
-        if (entry) autoPengeluaran += calcMonthJumlah(entry);
+        if (entry) {
+          const amt = calcMonthJumlah(entry);
+          if (m < month) prevPengeluaran += amt;
+          else if (m === month) monthPengeluaran += amt;
+        }
       }
     }
   }
+  const autoPengeluaran = prevPengeluaran + monthPengeluaran;
 
   // Tarik Tunai cumulative through end of `month` (memindahkan Bank/Non Tunai -> Kas Tunai)
   let cumTarikTunai = 0;
@@ -155,6 +176,21 @@ export function computeKasMonthSummary(opts: {
 
   const saldoBuku = totalPenerimaan - totalPengeluaran;
 
+  // Register Penutupan Kas:
+  // - D = saldo Bank + Tunai akhir bulan sebelumnya (+ penerimaan dana pada bulan terpilih)
+  // - K = pengeluaran transaksi pada bulan terpilih saja
+  // - A = D - K (tetap identik dengan saldo akhir bulan)
+  const prevSaldoAkhir = Math.round(prevPenerimaan - prevPengeluaran);
+  const regPenerimaan =
+    typeof override.penerimaanOverride === 'number' && Number.isFinite(override.penerimaanOverride)
+      ? Math.max(0, Math.round(override.penerimaanOverride))
+      : Math.round(prevSaldoAkhir + monthPenerimaan);
+  const regPengeluaran =
+    typeof override.pengeluaranOverride === 'number' && Number.isFinite(override.pengeluaranOverride)
+      ? Math.max(0, Math.round(override.pengeluaranOverride))
+      : Math.round(monthPengeluaran);
+  const regSaldoBuku = regPenerimaan - regPengeluaran;
+
   const kertasRows = DENOM_KERTAS.map((denom) => {
     const qty = Math.max(0, Math.floor(Number(override.kertas?.[String(denom)]) || 0));
     return { denom, qty, subtotal: qty * denom };
@@ -169,7 +205,8 @@ export function computeKasMonthSummary(opts: {
   const totalTunai = subJumlahKertas + subJumlahLogam;
 
   const suratBerharga = Math.max(0, Math.round(Number(override.suratBerharga) || 0));
-  const cumSaldoTunai = cumTarikTunai - cumBelanjaTunai;
+  const cumSaldoTunai = Math.max(0, Math.round(cumTarikTunai - cumBelanjaTunai));
+  const saldoKasTunai = source === 'realisasi' ? cumSaldoTunai : totalTunai;
   const autoSaldoNonTunai =
     source === 'realisasi'
       ? Math.max(0, saldoBuku - cumSaldoTunai)
@@ -201,6 +238,10 @@ export function computeKasMonthSummary(opts: {
     suratBerharga,
     subJumlahBankDll,
     saldoNonTunai,
+    saldoKasTunai,
+    regPenerimaan,
+    regPengeluaran,
+    regSaldoBuku,
     saldoKas,
     perbedaan,
     penjelasanPerbedaan: (override.penjelasanPerbedaan || '').trim(),
@@ -468,7 +509,7 @@ export const DocRegisterPenutupanKas: React.FC<KasDocProps> = ({
                     <td>:</td>
                     <td className="w-[34px]">Rp</td>
                     <td className="w-[140px] text-right font-mono-num pr-16">
-                      {formatAngkaId(s.totalPenerimaan)},-
+                      {formatAngkaId(s.regPenerimaan)},-
                     </td>
                   </tr>
                   <tr>
@@ -476,7 +517,7 @@ export const DocRegisterPenutupanKas: React.FC<KasDocProps> = ({
                     <td>:</td>
                     <td>Rp</td>
                     <td className="text-right font-mono-num pr-16">
-                      {formatAngkaId(s.totalPengeluaran)},-
+                      {formatAngkaId(s.regPengeluaran)},-
                     </td>
                   </tr>
                   <tr className="font-bold">
@@ -484,7 +525,7 @@ export const DocRegisterPenutupanKas: React.FC<KasDocProps> = ({
                     <td>:</td>
                     <td>Rp</td>
                     <td className="text-right font-mono-num pr-16">
-                      {formatAngkaId(s.saldoBuku)},-
+                      {formatAngkaId(s.regSaldoBuku)},-
                     </td>
                   </tr>
                   <tr className="font-bold">
@@ -492,7 +533,7 @@ export const DocRegisterPenutupanKas: React.FC<KasDocProps> = ({
                     <td>:</td>
                     <td>Rp</td>
                     <td className="text-right font-mono-num pr-16">
-                      {formatAngkaId(s.saldoNonTunai)},-
+                      {formatAngkaId(s.saldoKasTunai)},-
                     </td>
                   </tr>
                 </tbody>
@@ -608,7 +649,7 @@ export const DocRegisterPenutupanKas: React.FC<KasDocProps> = ({
                     </td>
                     <td className="py-1">Rp</td>
                     <td className="py-1 text-right font-mono-num">
-                      {formatAngkaId(s.saldoBuku - s.saldoNonTunai)}
+                      {formatAngkaId(s.regSaldoBuku - s.saldoKasTunai)}
                     </td>
                   </tr>
                 </tbody>
