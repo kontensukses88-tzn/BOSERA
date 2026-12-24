@@ -71,9 +71,29 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
   );
   const [loaded, setLoaded] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [toolbarCollapsed, setToolbarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('dokumenToolbarCollapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const [previewScale, setPreviewScale] = useState<number>(1);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const toggleToolbarCollapsed = () => {
+    setToolbarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('dokumenToolbarCollapsed', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      if (next) setEditorOpen(false);
+      return next;
+    });
+  };
 
   const agg = useMemo(() => computeDokumenAggregates(school, items), [school, items]);
 
@@ -296,7 +316,45 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
   return (
     <div className="flex-1 flex flex-col min-h-0 print:block print:h-auto print:overflow-visible">
       {/* Control Chrome (hidden during print) */}
-      <div className="no-print bg-white border-b border-slate-200 px-4 py-2.5 space-y-2.5 shrink-0">
+      <div
+        className={`no-print bg-white border-b border-slate-200 px-4 shrink-0 ${
+          toolbarCollapsed ? 'py-1.5' : 'py-2.5 space-y-2.5'
+        }`}
+      >
+        {toolbarCollapsed ? (
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 text-xs text-slate-700">
+              <span className="font-semibold text-blue-900 truncate">
+                {DOC_TABS.find((t) => t.id === activeDoc)?.label || 'Dokumen Pelaporan'}
+              </span>
+              <span className="text-[11px] text-slate-400 hidden sm:inline">
+                · {DOC_TABS.find((t) => t.id === activeDoc)?.meta}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11px] font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800 transition-colors"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>
+                  {activeDoc === 'all' ? 'Cetak (19+ Hal.)' : 'Cetak / PDF'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleToolbarCollapsed}
+                title="Tampilkan kembali panel dokumen, zoom, logo, dan daftar halaman"
+                className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 transition-colors"
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+                <span>Tampilkan Panel</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Top Row: Status + Actions */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -439,6 +497,16 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
               <span>
                 {activeDoc === 'all' ? 'Cetak / PDF (19+ Hal.)' : 'Cetak / Simpan PDF'}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleToolbarCollapsed}
+              title="Sembunyikan panel kontrol agar area pratinjau lebih luas"
+              className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 transition-colors"
+            >
+              <ChevronUp className="w-3.5 h-3.5" />
+              <span>Sembunyikan</span>
             </button>
           </div>
         </div>
@@ -1030,6 +1098,8 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
               </div>
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
 
