@@ -117,6 +117,7 @@ export interface RealisasiTransaction {
   namaBank?: string;
   noRekeningPenerima?: string;
   nomorPo?: string;
+  siplahVendorNama?: string;
   pph?: number;
   ppn?: number;
   siKeterangan?: string;

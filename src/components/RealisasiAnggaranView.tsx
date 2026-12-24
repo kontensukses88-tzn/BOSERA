@@ -155,6 +155,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const [txNamaBank, setTxNamaBank] = useState<string>('');
   const [txNoRekening, setTxNoRekening] = useState<string>('');
   const [txNomorPo, setTxNomorPo] = useState<string>('');
+  const [txSiplahVendorNama, setTxSiplahVendorNama] = useState<string>('');
   const [txPph, setTxPph] = useState<string>('');
   const [txPpn, setTxPpn] = useState<string>('');
   const [txKeterangan, setTxKeterangan] = useState<string>('');
@@ -798,9 +799,10 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     }
 
     const poClean = txNomorPo.trim();
+    const vendorForKet = txSiplahVendorNama.trim() || selectedVendorName;
     const parts: string[] = [];
     if (poClean) parts.push(`PO: ${poClean}`);
-    if (selectedVendorName) parts.push(selectedVendorName);
+    if (vendorForKet) parts.push(vendorForKet);
     const nextPrefix =
       parts.length > 0 ? `Pembelanjaan SIPLah - ${parts.join(' - ')}` : '';
     const oldPrefix = lastAutoSiplahPrefix.current;
@@ -822,7 +824,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       });
       lastAutoSiplahPrefix.current = nextPrefix;
     }
-  }, [isSiplah, txNomorPo, selectedVendorName]);
+  }, [isSiplah, txNomorPo, txSiplahVendorNama, selectedVendorName]);
 
   const handleSaveTransaction = () => {
     if (store.analysisQueue.length === 0) {
@@ -859,17 +861,22 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     }
 
     const cleanNomorPo = txNomorPo.trim();
+    const cleanSiplahVendor = txSiplahVendorNama.trim();
     if (isSiplah && !cleanNomorPo) {
       showNotice('Nomor PO wajib diisi untuk transaksi Pembelanjaan Siplah.', false);
+      return;
+    }
+    if (isSiplah && !cleanSiplahVendor) {
+      showNotice('Nama Vendor wajib diisi di sebelah Nomor PO untuk Pembelanjaan Siplah.', false);
       return;
     }
 
     let finalKeterangan = txKeterangan.trim();
     if (isSiplah) {
       const hasPo = finalKeterangan.toLowerCase().includes(cleanNomorPo.toLowerCase());
-      const hasVendor = finalKeterangan.toLowerCase().includes(vendorNama.toLowerCase());
+      const hasVendor = finalKeterangan.toLowerCase().includes(cleanSiplahVendor.toLowerCase());
       if (!hasPo || !hasVendor) {
-        const autoLine = `Pembelanjaan SIPLah - PO: ${cleanNomorPo} - ${vendorNama}`;
+        const autoLine = `Pembelanjaan SIPLah - PO: ${cleanNomorPo} - ${cleanSiplahVendor}`;
         finalKeterangan = finalKeterangan ? `${autoLine} | ${finalKeterangan}` : autoLine;
       }
     } else if (txIsHonorMode && !finalKeterangan) {
@@ -924,6 +931,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
         ? ''
         : txNoRekening.trim() || pickedVendor?.rekening || '',
       nomorPo: isSiplah ? cleanNomorPo : undefined,
+      siplahVendorNama: isSiplah ? cleanSiplahVendor : undefined,
       pph: totalHonorPph,
       ppn: totalHonorPpn,
       isHonorTransaction: txIsHonorMode || undefined,
@@ -945,6 +953,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     setTxNamaBank('');
     setTxNoRekening('');
     setTxNomorPo('');
+    setTxSiplahVendorNama('');
     setTxPph('');
     setTxPpn('');
     setTxIsHonorMode(false);
@@ -2051,25 +2060,52 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   </>
                   )}
 
-                  {/* Nomor PO khusus Pembelanjaan SIPLah */}
+                  {/* Nomor PO & Nama Vendor khusus Pembelanjaan SIPLah */}
                   {isSiplah && (
-                    <div className="md:col-span-4 p-3 rounded-lg bg-blue-50/70 border border-blue-200 flex flex-wrap items-end gap-3">
-                      <div className="flex-1 min-w-[240px]">
-                        <label className="block text-[11px] font-semibold text-blue-950 mb-1">
-                          Nomor PO (SIPLah) <span className="text-red-600">*</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={txNomorPo}
-                          onChange={(e) => setTxNomorPo(e.target.value)}
-                          placeholder="Contoh: PO-SIPLAH/2027/00123"
-                          className={`w-full h-8 px-2.5 bg-white border rounded-md font-mono-num ${
-                            !txNomorPo.trim() ? 'border-amber-400 focus:border-blue-900' : 'border-blue-300'
-                          }`}
-                        />
+                    <div className="md:col-span-4 p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-blue-950 mb-1">
+                            Nomor PO (SIPLah) <span className="text-red-600">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={txNomorPo}
+                            onChange={(e) => setTxNomorPo(e.target.value)}
+                            placeholder="Contoh: PO-SIPLAH/2027/00123"
+                            className={`w-full h-8 px-2.5 bg-white border rounded-md font-mono-num ${
+                              !txNomorPo.trim() ? 'border-amber-400 focus:border-blue-900' : 'border-blue-300'
+                            }`}
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-[11px] font-semibold text-blue-950">
+                              Nama Vendor (SIPLah) <span className="text-red-600">*</span>
+                            </label>
+                            {selectedVendorName && txSiplahVendorNama.trim() !== selectedVendorName && (
+                              <button
+                                type="button"
+                                onClick={() => setTxSiplahVendorNama(selectedVendorName)}
+                                className="text-[10px] font-medium text-blue-800 hover:underline"
+                              >
+                                Salin dari Penerima
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            value={txSiplahVendorNama}
+                            onChange={(e) => setTxSiplahVendorNama(e.target.value)}
+                            placeholder="Contoh: CV Sinar Jaya / Toko Buku ABC"
+                            className={`w-full h-8 px-2.5 bg-white border rounded-md ${
+                              !txSiplahVendorNama.trim() ? 'border-amber-400 focus:border-blue-900' : 'border-blue-300'
+                            }`}
+                          />
+                        </div>
                       </div>
-                      <div className="text-[11px] text-blue-900/80 leading-snug pb-1">
-                        Wajib diisi untuk Pembelanjaan SIPLah. Nomor PO dan nama vendor otomatis masuk ke{' '}
+                      <div className="text-[11px] text-blue-900/80 leading-snug">
+                        Wajib diisi untuk Pembelanjaan SIPLah. Nomor PO dan Nama Vendor otomatis masuk ke{' '}
                         <strong>Keterangan / Catatan Belanja</strong> &amp; tabel Standing Instruction.
                       </div>
                     </div>

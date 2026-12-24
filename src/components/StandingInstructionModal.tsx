@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pencil, Printer, Settings, X } from 'lucide-react';
 import {
   HonorRecipientEntry,
@@ -54,6 +54,41 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
   onClose,
 }) => {
   const [showEditor, setShowEditor] = useState(false);
+
+  // Enforce PDF A4 Portrait, margin 1,5 cm (15mm), fit all columns on one page
+  useEffect(() => {
+    const styleId = 'rkas-standing-instruction-page-style';
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = `
+      @media print {
+        @page { size: A4 portrait; margin: 15mm; }
+        .doc-sheet-si {
+          page: auto !important;
+          width: 100% !important;
+          max-width: 180mm !important;
+          min-height: 0 !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          box-shadow: none !important;
+          border: 0 !important;
+        }
+        .doc-sheet-si table {
+          width: 100% !important;
+          table-layout: fixed !important;
+        }
+      }
+    `;
+    return () => {
+      if (styleEl && styleEl.parentNode) {
+        styleEl.parentNode.removeChild(styleEl);
+      }
+    };
+  }, []);
 
   const vendorMap = useMemo(() => {
     const m = new Map<string, RealisasiVendor>();
@@ -205,7 +240,10 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
               {hasHonorRows
                 ? `Format Khusus Honor (07.12.) · ${rows.length} penerima transfer`
                 : `${rows.length} transaksi digabung otomatis dalam 1 surat pemindahbukuan`}{' '}
-              · Total Netto: Rp {formatAngkaId(totalNetto)}
+              · Total Netto: Rp {formatAngkaId(totalNetto)} ·{' '}
+              <span className="font-semibold text-blue-900">
+                PDF A4 · Margin 1,5 cm · Fit all columns on one page
+              </span>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -235,7 +273,7 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
               className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Cetak SI</span>
+              <span>Cetak / Simpan PDF</span>
             </button>
             <button
               type="button"
@@ -447,18 +485,12 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
           </div>
         )}
 
-        {/* Printable A4 Sheet */}
+        {/* Printable A4 Sheet (margin 1,5 cm, fit all columns on one page) */}
         <div className="overflow-y-auto flex-1 bg-slate-100 p-4 sm:p-6 print:bg-white print:p-0 print:overflow-visible">
-          <div
-            className="bg-white mx-auto shadow-sm border border-slate-200 px-10 py-8 text-black print:shadow-none print:border-0 print:px-8 print:py-5"
-            style={{
-              width: '210mm',
-              maxWidth: '100%',
-              fontFamily: 'Arial, Helvetica, sans-serif',
-              fontSize: '9.5pt',
-              lineHeight: 1.35,
-            }}
-          >
+          <div className="doc-print-root flex justify-center print:block">
+            <section
+              className="doc-sheet doc-sheet-portrait doc-sheet-si bg-white mx-auto border border-slate-200 text-black font-sans text-[9pt] leading-[1.32] print:border-0"
+            >
             {/* KOP SURAT */}
             <div className="flex items-center justify-between gap-3 pb-2 border-b-[3px] border-double border-black">
               <div className="w-[68px] h-[68px] shrink-0 flex items-center justify-center">
@@ -520,37 +552,37 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
             </table>
 
             {/* PENANDA TANGAN */}
-            <div className="mb-1 text-[9.5pt]">Yang bertanda tangan di bawah ini,</div>
-            <table className="w-full border-collapse border border-black text-[8.8pt] mb-2.5">
+            <div className="mb-1 text-[9pt]">Yang bertanda tangan di bawah ini,</div>
+            <table className="w-full table-fixed border-collapse border border-black text-[8.2pt] mb-2.5">
               <thead>
                 <tr className="bg-slate-200 font-bold text-center">
-                  <th className="border border-black px-1.5 py-1 w-[34px]">NO</th>
-                  <th className="border border-black px-2 py-1 w-[128px]">JABATAN</th>
-                  <th className="border border-black px-2 py-1">NAMA</th>
-                  <th className="border border-black px-2 py-1 w-[210px]">NIK dan ALAMAT</th>
-                  <th className="border border-black px-2 py-1 w-[112px]">NO. HANDPHONE</th>
+                  <th className="border border-black px-1 py-1 w-[5%]">NO</th>
+                  <th className="border border-black px-1.5 py-1 w-[19%]">JABATAN</th>
+                  <th className="border border-black px-1.5 py-1 w-[24%]">NAMA</th>
+                  <th className="border border-black px-1.5 py-1 w-[34%]">NIK dan ALAMAT</th>
+                  <th className="border border-black px-1.5 py-1 w-[18%]">NO. HANDPHONE</th>
                 </tr>
               </thead>
               <tbody>
                 <tr className="text-center">
-                  <td className="border border-black px-1.5 py-1.5 font-bold">1.</td>
-                  <td className="border border-black px-2 py-1.5 font-bold">Kepala Sekolah</td>
-                  <td className="border border-black px-2 py-1.5">{settings.kepsekNama || '-'}</td>
-                  <td className="border border-black px-2 py-1.5 leading-tight">
+                  <td className="border border-black px-1 py-1.5 font-bold">1.</td>
+                  <td className="border border-black px-1.5 py-1.5 font-bold break-words">Kepala Sekolah</td>
+                  <td className="border border-black px-1.5 py-1.5 break-words">{settings.kepsekNama || '-'}</td>
+                  <td className="border border-black px-1.5 py-1.5 leading-tight break-words">
                     {[settings.kepsekNik, settings.kepsekAlamat].filter(Boolean).join(' - ') || '-'}
                   </td>
-                  <td className="border border-black px-2 py-1.5 font-bold">
+                  <td className="border border-black px-1.5 py-1.5 font-bold break-words">
                     {settings.kepsekNoHp || '-'}
                   </td>
                 </tr>
                 <tr className="text-center">
-                  <td className="border border-black px-1.5 py-1.5 font-bold">2.</td>
-                  <td className="border border-black px-2 py-1.5 font-bold">Bendahara Sekolah</td>
-                  <td className="border border-black px-2 py-1.5">{settings.bendaharaNama || '-'}</td>
-                  <td className="border border-black px-2 py-1.5 leading-tight">
+                  <td className="border border-black px-1 py-1.5 font-bold">2.</td>
+                  <td className="border border-black px-1.5 py-1.5 font-bold break-words">Bendahara Sekolah</td>
+                  <td className="border border-black px-1.5 py-1.5 break-words">{settings.bendaharaNama || '-'}</td>
+                  <td className="border border-black px-1.5 py-1.5 leading-tight break-words">
                     {[settings.bendaharaNik, settings.bendaharaAlamat].filter(Boolean).join(' - ') || '-'}
                   </td>
-                  <td className="border border-black px-2 py-1.5 font-bold">
+                  <td className="border border-black px-1.5 py-1.5 font-bold break-words">
                     {settings.bendaharaNoHp || '-'}
                   </td>
                 </tr>
@@ -584,55 +616,55 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
             </table>
 
             {/* TABEL TRANSFER */}
-            <div className="mb-1 text-[9.2pt]">
+            <div className="mb-1 text-[8.8pt]">
               Mohon agar dilakukan pemindahbukuan/transfer dana dari Rekening Saya/Kami*) tersebut di
               atas sebagai berikut :
             </div>
-            <table className="w-full border-collapse border border-black text-[8.5pt] mb-2.5">
+            <table className="w-full table-fixed border-collapse border border-black text-[7.8pt] mb-2.5">
               <thead>
                 <tr className="bg-slate-200 font-bold text-center">
-                  <th className="border border-black px-1 py-1.5 w-[28px]">No</th>
-                  <th className="border border-black px-1.5 py-1.5 w-[135px]">Nama Penerima</th>
-                  <th className="border border-black px-1.5 py-1.5 w-[112px]">
+                  <th className="border border-black px-1 py-1.5 w-[5%]">No</th>
+                  <th className="border border-black px-1 py-1.5 w-[18%]">Nama Penerima</th>
+                  <th className="border border-black px-1 py-1.5 w-[16%]">
                     No. rekening
                     <br />
                     Penerima*)
                   </th>
-                  <th className="border border-black px-1 py-1.5 w-[46px]">
+                  <th className="border border-black px-1 py-1.5 w-[8%]">
                     Nama
                     <br />
                     Bank
                   </th>
-                  <th className="border border-black px-1 py-1.5 w-[56px]">PPh</th>
-                  <th className="border border-black px-1 py-1.5 w-[56px]">PPn</th>
-                  <th className="border border-black px-1.5 py-1.5 w-[76px]">Netto</th>
-                  <th className="border border-black px-1.5 py-1.5">Keterangan</th>
+                  <th className="border border-black px-1 py-1.5 w-[8%]">PPh</th>
+                  <th className="border border-black px-1 py-1.5 w-[8%]">PPn</th>
+                  <th className="border border-black px-1 py-1.5 w-[13%]">Netto</th>
+                  <th className="border border-black px-1 py-1.5 w-[24%]">Keterangan</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, idx) => (
                   <tr key={r.rowKey}>
                     <td className="border border-black px-1 py-1.5 text-center">{idx + 1}</td>
-                    <td className="border border-black px-1.5 py-1.5 leading-tight">
+                    <td className="border border-black px-1 py-1.5 leading-tight break-words">
                       <div className={r.subPenerima ? 'font-semibold' : ''}>{r.penerima}</div>
                       {r.subPenerima && (
-                        <div className="text-[7.5pt] text-slate-700">{r.subPenerima}</div>
+                        <div className="text-[7pt] text-slate-700">{r.subPenerima}</div>
                       )}
                     </td>
-                    <td className="border border-black px-1.5 py-1.5 text-center font-mono-num">
+                    <td className="border border-black px-1 py-1.5 text-center font-mono-num break-all">
                       {r.rekening || '-'}
                     </td>
-                    <td className="border border-black px-1 py-1.5 text-center">{r.namaBank}</td>
-                    <td className="border border-black px-1 py-1.5 text-right font-mono-num">
+                    <td className="border border-black px-1 py-1.5 text-center break-words">{r.namaBank}</td>
+                    <td className="border border-black px-1 py-1.5 text-right font-mono-num whitespace-nowrap">
                       {formatAngkaId(r.pph)}
                     </td>
-                    <td className="border border-black px-1 py-1.5 text-right font-mono-num">
+                    <td className="border border-black px-1 py-1.5 text-right font-mono-num whitespace-nowrap">
                       {formatAngkaId(r.ppn)}
                     </td>
-                    <td className="border border-black px-1.5 py-1.5 text-right font-mono-num font-semibold">
+                    <td className="border border-black px-1 py-1.5 text-right font-mono-num font-semibold whitespace-nowrap">
                       {formatAngkaId(r.netto)}
                     </td>
-                    <td className="border border-black px-1.5 py-1.5 italic text-[8pt] leading-tight">
+                    <td className="border border-black px-1 py-1.5 italic text-[7.4pt] leading-tight break-words">
                       {r.ket}
                     </td>
                   </tr>
@@ -724,6 +756,7 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
                 </div>
               </div>
             </div>
+            </section>
           </div>
         </div>
       </div>

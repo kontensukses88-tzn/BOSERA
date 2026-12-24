@@ -59,6 +59,13 @@ export const EditRealisasiTransactionModal: React.FC<
     transaction.noRekeningPenerima || ''
   );
   const [nomorPo, setNomorPo] = useState(transaction.nomorPo || '');
+  const [siplahVendorNama, setSiplahVendorNama] = useState(() => {
+    if (transaction.siplahVendorNama?.trim()) return transaction.siplahVendorNama.trim();
+    const m = (transaction.keterangan || '').match(
+      /Pembelanjaan SIPLah\s*-\s*PO:\s*[^-|]+\s*-\s*([^|]+)/i
+    );
+    return m && m[1] ? m[1].trim() : '';
+  });
   const [pph, setPph] = useState(String(transaction.pph || 0));
   const [ppn, setPpn] = useState(String(transaction.ppn || 0));
   const [keterangan, setKeterangan] = useState(transaction.keterangan || '');
@@ -92,16 +99,17 @@ export const EditRealisasiTransactionModal: React.FC<
     return found ? found.nama : vendorNamaCustom.trim();
   }, [vendors, vendorId, vendorNamaCustom]);
 
-  // Auto-sync Nomor PO + Vendor into keterangan when editing a SIPLah transaction
+  // Auto-sync Nomor PO + Nama Vendor (SIPLah) into keterangan when editing a SIPLah transaction
   const lastAutoPrefix = useRef<string>('');
   const didMount = useRef(false);
   useEffect(() => {
+    const vendorForKet = siplahVendorNama.trim() || activeVendorName;
     if (!didMount.current) {
       didMount.current = true;
-      if (isSiplah && (nomorPo.trim() || activeVendorName)) {
+      if (isSiplah && (nomorPo.trim() || vendorForKet)) {
         const parts: string[] = [];
         if (nomorPo.trim()) parts.push(`PO: ${nomorPo.trim()}`);
-        if (activeVendorName) parts.push(activeVendorName);
+        if (vendorForKet) parts.push(vendorForKet);
         lastAutoPrefix.current = `Pembelanjaan SIPLah - ${parts.join(' - ')}`;
       }
       return;
@@ -110,7 +118,7 @@ export const EditRealisasiTransactionModal: React.FC<
     if (!isSiplah) return;
     const parts: string[] = [];
     if (nomorPo.trim()) parts.push(`PO: ${nomorPo.trim()}`);
-    if (activeVendorName) parts.push(activeVendorName);
+    if (vendorForKet) parts.push(vendorForKet);
     const nextPrefix = parts.length > 0 ? `Pembelanjaan SIPLah - ${parts.join(' - ')}` : '';
     const oldPrefix = lastAutoPrefix.current;
 
@@ -131,7 +139,7 @@ export const EditRealisasiTransactionModal: React.FC<
       });
       lastAutoPrefix.current = nextPrefix;
     }
-  }, [isSiplah, nomorPo, activeVendorName]);
+  }, [isSiplah, nomorPo, siplahVendorNama, activeVendorName]);
 
   const totalBruto = useMemo(
     () => items.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0),
@@ -199,8 +207,13 @@ export const EditRealisasiTransactionModal: React.FC<
       return;
     }
     const cleanPo = nomorPo.trim();
+    const cleanSiplahVendor = siplahVendorNama.trim();
     if (isSiplah && !cleanPo) {
       setError('Nomor PO wajib diisi untuk transaksi Pembelanjaan SIPLah.');
+      return;
+    }
+    if (isSiplah && !cleanSiplahVendor) {
+      setError('Nama Vendor wajib diisi di sebelah Nomor PO untuk Pembelanjaan SIPLah.');
       return;
     }
     const validItems = items.filter((it) => (Number(it.jumlahRealisasi) || 0) > 0);
@@ -212,9 +225,9 @@ export const EditRealisasiTransactionModal: React.FC<
     let finalKeterangan = keterangan.trim();
     if (isSiplah) {
       const hasPo = finalKeterangan.toLowerCase().includes(cleanPo.toLowerCase());
-      const hasVendor = finalKeterangan.toLowerCase().includes(finalVendorNama.toLowerCase());
+      const hasVendor = finalKeterangan.toLowerCase().includes(cleanSiplahVendor.toLowerCase());
       if (!hasPo || !hasVendor) {
-        const autoLine = `Pembelanjaan SIPLah - PO: ${cleanPo} - ${finalVendorNama}`;
+        const autoLine = `Pembelanjaan SIPLah - PO: ${cleanPo} - ${cleanSiplahVendor}`;
         finalKeterangan = finalKeterangan ? `${autoLine} | ${finalKeterangan}` : autoLine;
       }
     }
@@ -252,6 +265,7 @@ export const EditRealisasiTransactionModal: React.FC<
       namaBank: isHonorMode ? '' : namaBank.trim() || pickedVendor?.namaBank || 'BJB',
       noRekeningPenerima: isHonorMode ? '' : noRekeningPenerima.trim(),
       nomorPo: isSiplah ? cleanPo : undefined,
+      siplahVendorNama: isSiplah ? cleanSiplahVendor : undefined,
       pph: isHonorMode
         ? validRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.pph) || 0)), 0)
         : totalPph,
@@ -493,23 +507,51 @@ export const EditRealisasiTransactionModal: React.FC<
             </div>
 
             {isSiplah && (
-              <div className="md:col-span-4 p-3 rounded-lg bg-blue-50/70 border border-blue-200 flex flex-wrap items-end gap-3">
-                <div className="flex-1 min-w-[240px]">
-                  <label className="block text-[11px] font-semibold text-blue-950 mb-1">
-                    Nomor PO (SIPLah) <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={nomorPo}
-                    onChange={(e) => setNomorPo(e.target.value)}
-                    placeholder="Contoh: PO-SIPLAH/2027/00123"
-                    className={`w-full h-8 px-2.5 bg-white border rounded-md font-mono-num ${
-                      !nomorPo.trim() ? 'border-amber-400' : 'border-blue-300'
-                    }`}
-                  />
+              <div className="md:col-span-4 p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-blue-950 mb-1">
+                      Nomor PO (SIPLah) <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={nomorPo}
+                      onChange={(e) => setNomorPo(e.target.value)}
+                      placeholder="Contoh: PO-SIPLAH/2027/00123"
+                      className={`w-full h-8 px-2.5 bg-white border rounded-md font-mono-num ${
+                        !nomorPo.trim() ? 'border-amber-400' : 'border-blue-300'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="text-[11px] font-semibold text-blue-950">
+                        Nama Vendor (SIPLah) <span className="text-red-600">*</span>
+                      </label>
+                      {activeVendorName && siplahVendorNama.trim() !== activeVendorName && (
+                        <button
+                          type="button"
+                          onClick={() => setSiplahVendorNama(activeVendorName)}
+                          className="text-[10px] font-medium text-blue-800 hover:underline"
+                        >
+                          Salin dari Penerima
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={siplahVendorNama}
+                      onChange={(e) => setSiplahVendorNama(e.target.value)}
+                      placeholder="Contoh: CV Sinar Jaya / Toko Buku ABC"
+                      className={`w-full h-8 px-2.5 bg-white border rounded-md ${
+                        !siplahVendorNama.trim() ? 'border-amber-400' : 'border-blue-300'
+                      }`}
+                    />
+                  </div>
                 </div>
-                <div className="text-[11px] text-blue-900/80 pb-1">
-                  Otomatis disinkronkan ke Keterangan &amp; tabel Standing Instruction.
+                <div className="text-[11px] text-blue-900/80 leading-snug">
+                  Wajib diisi untuk Pembelanjaan SIPLah. Nomor PO dan Nama Vendor otomatis masuk ke{' '}
+                  <strong>Keterangan / Catatan Belanja</strong> &amp; tabel Standing Instruction.
                 </div>
               </div>
             )}

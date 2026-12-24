@@ -578,12 +578,17 @@ export function serializeRealisasiMetaRows(
   pushChunkedMetaRows(rows, 'si_doc_overrides', JSON.stringify(store.siDocOverrides || {}));
   pushChunkedMetaRows(rows, 'tarik_tunai', JSON.stringify(store.tarikTunai || []));
   const metodeMap: Record<string, MetodePembayaran> = {};
+  const siplahVendorMap: Record<string, string> = {};
   for (const tx of store.transactions || []) {
     if (tx.metodePembayaran === 'TUNAI' || tx.metodePembayaran === 'NON_TUNAI') {
       metodeMap[tx.id] = tx.metodePembayaran;
     }
+    if (tx.siplahVendorNama && tx.siplahVendorNama.trim()) {
+      siplahVendorMap[tx.id] = tx.siplahVendorNama.trim();
+    }
   }
   pushChunkedMetaRows(rows, 'tx_metode_pembayaran', JSON.stringify(metodeMap));
+  pushChunkedMetaRows(rows, 'tx_siplah_vendor', JSON.stringify(siplahVendorMap));
   if (store.siSettings) {
     pushChunkedMetaRows(rows, 'si_settings', JSON.stringify(store.siSettings));
   }
@@ -933,7 +938,12 @@ export function parseTabsToFullData(
         metaRawMap.get('tx_metode_pembayaran'),
         {}
       );
+      const siplahVendorMap = safeJsonParse<Record<string, string>>(
+        metaRawMap.get('tx_siplah_vendor'),
+        {}
+      );
       const savedMetode = metodeMap[txId];
+      const savedSiplahVendor = (siplahVendorMap[txId] || '').trim();
       return {
         id: txId,
         tanggal: stripLeadingApostrophe(r[1]),
@@ -947,6 +957,7 @@ export function parseTabsToFullData(
         namaBank: stripLeadingApostrophe(r[7]),
         noRekeningPenerima: stripLeadingApostrophe(r[8]),
         nomorPo: stripLeadingApostrophe(r[9]),
+        siplahVendorNama: savedSiplahVendor || undefined,
         pph: Number(r[10]) || 0,
         ppn: Number(r[11]) || 0,
         totalRealisasi: Number(r[12]) || 0,
