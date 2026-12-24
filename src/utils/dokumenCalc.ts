@@ -82,18 +82,18 @@ function extractTwoDigit(raw: string): string {
 }
 
 function getKomponenKode(it: BudgetItem): string {
-  const direct = extractTwoDigit(it.kode_penggunaan);
-  if (direct && Number(direct) >= 1 && Number(direct) <= 12) return direct;
-  const parts = String(it.kode_komponen || '').split('.');
-  if (parts.length >= 2) {
-    const p2 = extractTwoDigit(parts[1]);
-    if (p2 && Number(p2) >= 1 && Number(p2) <= 12) return p2;
-  }
   const kParts = String(it.kode_kegiatan || '').split('.');
   if (kParts.length >= 2) {
     const kp2 = extractTwoDigit(kParts[1]);
     if (kp2 && Number(kp2) >= 1 && Number(kp2) <= 12) return kp2;
   }
+  const parts = String(it.kode_komponen || '').split('.');
+  if (parts.length >= 2) {
+    const p2 = extractTwoDigit(parts[1]);
+    if (p2 && Number(p2) >= 1 && Number(p2) <= 12) return p2;
+  }
+  const direct = extractTwoDigit(it.kode_penggunaan);
+  if (direct && Number(direct) >= 1 && Number(direct) <= 12) return direct;
   return '05';
 }
 

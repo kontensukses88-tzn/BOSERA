@@ -10,6 +10,7 @@ import {
   createEmptyMonths,
   recalcBudgetItem,
 } from './rkasMath';
+import { repairPenggunaanCode } from './codeRepair';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -1626,8 +1627,13 @@ export function mergeArkasPdfsIntoBudgetItems(
         const kodeKegiatan = matchedKeg?.kode_kegiatan || cleanKegCode || `${kodeKomponen}00.`;
         const uraianKegiatan =
           matchedKeg?.uraian_kegiatan || row.uraianKegiatan || kodeKegiatan;
+        const repairedPenggunaan = repairPenggunaanCode('', kodeKomponen, kodeKegiatan);
+        const penggunaanNum = Number(repairedPenggunaan);
         const kodePenggunaan =
-          matchedKeg?.kode_penggunaan || (kodeSnp.match(/\d{2}/)?.[0] ?? '00');
+          matchedKeg?.kode_penggunaan ||
+          (repairedPenggunaan && penggunaanNum >= 1 && penggunaanNum <= 12
+            ? repairedPenggunaan
+            : '05');
 
         const months = createEmptyMonths(effectiveSat, effectiveHarga);
         months[mKey] = {

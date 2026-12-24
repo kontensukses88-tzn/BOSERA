@@ -247,19 +247,31 @@ export function repairKegiatanCode(
   return s;
 }
 
+function isValidPenggunaanSeg(seg?: string): seg is string {
+  if (!seg) return false;
+  const n = Number(seg);
+  return Number.isInteger(n) && n >= 1 && n <= 12;
+}
+
 export function repairPenggunaanCode(
   raw: unknown,
   fallbackKomp?: string,
   fallbackKeg?: string
 ): string {
-  const s = stripLeadingApostrophe(raw);
-  const segs = getCleanDotSegments(s);
-  if (segs && segs.length === 1) {
-    return segs[0];
+  const kegSegs = fallbackKeg ? getCleanDotSegments(fallbackKeg) : null;
+  if (kegSegs && kegSegs.length >= 2 && isValidPenggunaanSeg(kegSegs[1])) {
+    return kegSegs[1];
   }
   const kompSegs = fallbackKomp ? getCleanDotSegments(fallbackKomp) : null;
+  if (kompSegs && kompSegs.length >= 2 && isValidPenggunaanSeg(kompSegs[1])) {
+    return kompSegs[1];
+  }
+  const s = stripLeadingApostrophe(raw);
+  const segs = getCleanDotSegments(s);
+  if (segs && segs.length === 1 && isValidPenggunaanSeg(segs[0])) {
+    return segs[0];
+  }
   if (kompSegs && kompSegs.length >= 2) return kompSegs[1];
-  const kegSegs = fallbackKeg ? getCleanDotSegments(fallbackKeg) : null;
   if (kegSegs && kegSegs.length >= 2) return kegSegs[1];
   return s;
 }
