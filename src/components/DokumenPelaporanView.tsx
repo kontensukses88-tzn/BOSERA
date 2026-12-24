@@ -14,15 +14,22 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { DokumenId, DokumenPelaporanSettings, TimBosMember, TimPbjMember } from '../types/dokumen';
+import {
+  DokumenId,
+  DokumenPelaporanSettings,
+  KasMonthlyOverride,
+  TimBosMember,
+  TimPbjMember,
+} from '../types/dokumen';
 import { BudgetItem, HonorEntry, SchoolProfile } from '../types/rkas';
+import { RealisasiStoreState } from '../types/realisasi';
 import { dbGet, dbSet } from '../services/localDb';
 import {
   buildDefaultPbjRows,
   computeDokumenAggregates,
   createDefaultDokumenSettings,
 } from '../utils/dokumenCalc';
-import { formatRupiah } from '../utils/rkasMath';
+import { MONTH_NAMES, formatRupiah } from '../utils/rkasMath';
 import {
   DocBeritaAcara,
   DocCoverRkas,
@@ -38,6 +45,13 @@ import {
   DocAnalisisPemeliharaan,
 } from './dokumen/DokumenAnalisisPages';
 import { DocSkPbj } from './dokumen/DokumenSkPbjPage';
+import {
+  DENOM_KERTAS,
+  DENOM_LOGAM,
+  DocBaPemeriksaanKas,
+  DocRegisterPenutupanKas,
+  getMonthEndDateInfo,
+} from './dokumen/DokumenKasPages';
 
 interface DokumenPelaporanViewProps {
   school: SchoolProfile;
@@ -45,8 +59,10 @@ interface DokumenPelaporanViewProps {
   honorEntries?: HonorEntry[];
 }
 
+const ALL_MONTHS_1_12 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
 const DOC_TABS: Array<{ id: DokumenId; label: string; meta: string; orientation: string }> = [
-  { id: 'all', label: 'Semua Dokumen', meta: '19+ hal.', orientation: 'A4 Campuran' },
+  { id: 'all', label: 'Semua Dokumen', meta: '21+ hal.', orientation: 'A4 Campuran' },
   { id: 'data_bos', label: '1. Data Dana BOS', meta: '1 hal.', orientation: 'Portrait' },
   { id: 'surat_edaran', label: '2. Surat Edaran', meta: '2 hal.', orientation: 'Portrait' },
   { id: 'pengesahan', label: '3. Lembar Pengesahan', meta: '1 hal.', orientation: 'Landscape' },
@@ -58,6 +74,8 @@ const DOC_TABS: Array<{ id: DokumenId; label: string; meta: string; orientation:
   { id: 'analisis_buku', label: '9. Analisis Buku', meta: '1+ hal.', orientation: 'Portrait' },
   { id: 'analisis_pemeliharaan', label: '10. Analisis Pemeliharaan', meta: '1+ hal.', orientation: 'Portrait' },
   { id: 'sk_pbj', label: '11. SK PBJ', meta: '4 hal.', orientation: 'Portrait' },
+  { id: 'ba_pemeriksaan_kas', label: '12. BA Pemeriksaan Kas', meta: '1–12 hal.', orientation: 'Portrait' },
+  { id: 'register_penutupan_kas', label: '13. Register Penutupan Kas', meta: '1–12 hal.', orientation: 'Portrait' },
 ];
 
 export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
@@ -80,6 +98,9 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
   });
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const [previewScale, setPreviewScale] = useState<number>(1);
+  const [realisasiData, setRealisasiData] = useState<RealisasiStoreState | null>(null);
+  const [kasMonth, setKasMonth] = useState<number | 'all'>(1);
+  const [kasEditorMonth, setKasEditorMonth] = useState<number>(1);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const toggleToolbarCollapsed = () => {
@@ -97,14 +118,20 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
 
   const agg = useMemo(() => computeDokumenAggregates(school, items), [school, items]);
 
-  // Load persisted document settings from IndexedDB
+  // Load persisted document settings & realisasi data from IndexedDB
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const saved = await dbGet<DokumenPelaporanSettings>('docSettings');
+        const [saved, savedRealisasi] = await Promise.all([
+          dbGet<DokumenPelaporanSettings>('docSettings'),
+          dbGet<RealisasiStoreState>('realisasiData'),
+        ]);
         if (!cancelled && saved) {
           setSettings((prev) => ({ ...prev, ...saved }));
+        }
+        if (!cancelled && savedRealisasi) {
+          setRealisasiData(savedRealisasi);
         }
       } catch {
         // Fallback to defaults silently
@@ -238,6 +265,49 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
     });
   };
 
+  const isKasDoc =
+    activeDoc === 'ba_pemeriksaan_kas' || activeDoc === 'register_penutupan_kas';
+  const kasMonthsList = kasMonth === 'all' ? ALL_MONTHS_1_12 : [kasMonth];
+  const activeKasEditorMonth =
+    isKasDoc && typeof kasMonth === 'number' ? kasMonth : kasEditorMonth;
+  const activeKasOverride: KasMonthlyOverride =
+    settings.kasMonthlyOverrides?.[String(activeKasEditorMonth)] || {};
+
+  const updateKasOverride = (month: number, patch: Partial<KasMonthlyOverride>) => {
+    const key = String(month);
+    setSettings((prev) => {
+      const existing = prev.kasMonthlyOverrides?.[key] || {};
+      return {
+        ...prev,
+        kasMonthlyOverrides: {
+          ...(prev.kasMonthlyOverrides || {}),
+          [key]: { ...existing, ...patch },
+        },
+      };
+    });
+  };
+
+  const updateKasDenom = (
+    month: number,
+    kind: 'kertas' | 'logam',
+    denom: number,
+    rawVal: string
+  ) => {
+    const qty = Math.max(0, Math.floor(Number(rawVal) || 0));
+    const key = String(month);
+    setSettings((prev) => {
+      const existing = prev.kasMonthlyOverrides?.[key] || {};
+      const nextBucket = { ...(existing[kind] || {}), [String(denom)]: qty };
+      return {
+        ...prev,
+        kasMonthlyOverrides: {
+          ...(prev.kasMonthlyOverrides || {}),
+          [key]: { ...existing, [kind]: nextBucket },
+        },
+      };
+    });
+  };
+
   const handleSaveNow = async () => {
     try {
       await dbSet('docSettings', settings);
@@ -328,7 +398,12 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
                 {DOC_TABS.find((t) => t.id === activeDoc)?.label || 'Dokumen Pelaporan'}
               </span>
               <span className="text-[11px] text-slate-400 hidden sm:inline">
-                · {DOC_TABS.find((t) => t.id === activeDoc)?.meta}
+                ·{' '}
+                {isKasDoc
+                  ? kasMonth === 'all'
+                    ? 'Jan–Des (12 hal.)'
+                    : `${MONTH_NAMES[kasMonth - 1]} ${school.tahun_anggaran || 2027} (${getMonthEndDateInfo(school.tahun_anggaran || 2027, kasMonth).formatted})`
+                  : DOC_TABS.find((t) => t.id === activeDoc)?.meta}
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -539,6 +614,66 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
             );
           })}
         </div>
+
+        {/* Contextual Periode & Sumber Angka Bar for Kas Documents */}
+        {isKasDoc && (
+          <div className="flex flex-wrap items-center gap-2.5 px-3 py-2 bg-blue-50/70 border border-blue-200 rounded-md text-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-blue-900">Periode Bulan:</span>
+              <select
+                value={kasMonth === 'all' ? 'all' : String(kasMonth)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === 'all') {
+                    setKasMonth('all');
+                  } else {
+                    const num = Number(val);
+                    setKasMonth(num);
+                    setKasEditorMonth(num);
+                  }
+                }}
+                className="h-7 px-2 bg-white border border-blue-300 rounded text-xs font-medium text-slate-800"
+              >
+                <option value="all">Semua Bulan (Jan–Des · 12 Hal.)</option>
+                {ALL_MONTHS_1_12.map((m) => {
+                  const info = getMonthEndDateInfo(school.tahun_anggaran || 2027, m);
+                  return (
+                    <option key={m} value={String(m)}>
+                      {MONTH_NAMES[m - 1]} ({info.formatted})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="font-medium text-slate-700">Sumber Angka:</span>
+              <select
+                value={settings.kasDataSource || 'realisasi'}
+                onChange={(e) =>
+                  updateField(
+                    'kasDataSource',
+                    e.target.value === 'rkas' ? 'rkas' : 'realisasi'
+                  )
+                }
+                className="h-7 px-2 bg-white border border-slate-300 rounded text-xs text-slate-800"
+              >
+                <option value="realisasi">Realisasi BKU (Penerimaan & Transaksi)</option>
+                <option value="rkas">Rencana Kertas Kerja RKAS</option>
+              </select>
+            </div>
+
+            <span className="text-[11px] text-slate-600 ml-auto">
+              Tanggal laporan otomatis akhir bulan (
+              <strong>
+                {kasMonth === 'all'
+                  ? `31 Januari – 31 Desember ${school.tahun_anggaran || 2027}`
+                  : getMonthEndDateInfo(school.tahun_anggaran || 2027, kasMonth).formatted}
+              </strong>
+              ). Edit SK & pecahan uang di tombol <strong>Data Dokumen</strong>.
+            </span>
+          </div>
+        )}
 
         {/* Hint for Print Dialog */}
         <div className="text-[11px] text-slate-500">
@@ -1097,6 +1232,262 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* Data SK & Rincian Pecahan Kas (BA Pemeriksaan Kas & Register Penutupan Kas) */}
+            <div className="pt-2 border-t border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold text-slate-700">
+                  Data BA Pemeriksaan Kas & Register Penutupan Kas
+                </div>
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <span className="text-slate-600">Edit Pecahan Bulan:</span>
+                  <select
+                    value={String(activeKasEditorMonth)}
+                    onChange={(e) => {
+                      const m = Number(e.target.value);
+                      setKasEditorMonth(m);
+                      if (isKasDoc && kasMonth !== 'all') setKasMonth(m);
+                    }}
+                    className="h-6 px-2 bg-white border border-slate-300 rounded text-[11px]"
+                  >
+                    {ALL_MONTHS_1_12.map((m) => (
+                      <option key={m} value={String(m)}>
+                        {MONTH_NAMES[m - 1]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Label Sumber Dana
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="BOSP REGULER"
+                    value={settings.kasSumberDanaLabel ?? ''}
+                    onChange={(e) => updateField('kasSumberDanaLabel', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Nomor SK Kepala Sekolah
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="821.2/Kep.520-BKPSDM/..."
+                    value={settings.skKepsekNomor ?? ''}
+                    onChange={(e) => updateField('skKepsekNomor', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Tanggal SK Kepala Sekolah
+                  </label>
+                  <input
+                    type="date"
+                    value={settings.skKepsekTanggal ?? ''}
+                    onChange={(e) => updateField('skKepsekTanggal', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Nomor SK Bupati (Bendahara)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="100.3.3.2/Kep. - /BKAD/..."
+                    value={settings.skBupatiNomor ?? ''}
+                    onChange={(e) => updateField('skBupatiNomor', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Tanggal SK Bupati
+                  </label>
+                  <input
+                    type="date"
+                    value={settings.skBupatiTanggal ?? ''}
+                    onChange={(e) => updateField('skBupatiTanggal', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Nomor SK Kepsek (Bendahara)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={settings.nomorSk || '900/Kep. - /...'}
+                    value={settings.skBendaharaNomor ?? ''}
+                    onChange={(e) => updateField('skBendaharaNomor', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Tanggal SK Bendahara
+                  </label>
+                  <input
+                    type="date"
+                    value={settings.skBendaharaTanggal ?? ''}
+                    onChange={(e) => updateField('skBendaharaTanggal', e.target.value)}
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Override Penerimaan (Rp, opsional)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Otomatis dari data"
+                    value={
+                      typeof activeKasOverride.penerimaanOverride === 'number'
+                        ? activeKasOverride.penerimaanOverride
+                        : ''
+                    }
+                    onChange={(e) =>
+                      updateKasOverride(activeKasEditorMonth, {
+                        penerimaanOverride: e.target.value === '' ? null : Number(e.target.value),
+                      })
+                    }
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Override Pengeluaran (Rp, opsional)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Otomatis dari data"
+                    value={
+                      typeof activeKasOverride.pengeluaranOverride === 'number'
+                        ? activeKasOverride.pengeluaranOverride
+                        : ''
+                    }
+                    onChange={(e) =>
+                      updateKasOverride(activeKasEditorMonth, {
+                        pengeluaranOverride: e.target.value === '' ? null : Number(e.target.value),
+                      })
+                    }
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Override Saldo Bank (Rp, opsional)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Otomatis (Saldo Buku - Tunai)"
+                    value={
+                      typeof activeKasOverride.saldoBankOverride === 'number'
+                        ? activeKasOverride.saldoBankOverride
+                        : ''
+                    }
+                    onChange={(e) =>
+                      updateKasOverride(activeKasEditorMonth, {
+                        saldoBankOverride: e.target.value === '' ? null : Number(e.target.value),
+                      })
+                    }
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Surat Berharga, dll. (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={activeKasOverride.suratBerharga ?? 0}
+                    onChange={(e) =>
+                      updateKasOverride(activeKasEditorMonth, {
+                        suratBerharga: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num"
+                  />
+                </div>
+                <div className="md:col-span-2 lg:col-span-1">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Penjelasan Perbedaan
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Kosongkan jika seimbang (0)"
+                    value={activeKasOverride.penjelasanPerbedaan ?? ''}
+                    onChange={(e) =>
+                      updateKasOverride(activeKasEditorMonth, {
+                        penjelasanPerbedaan: e.target.value,
+                      })
+                    }
+                    className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+
+              {/* Denomination Inputs */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-[11px]">
+                <div className="bg-white border border-slate-200 rounded-md p-2.5">
+                  <div className="font-semibold text-slate-700 mb-1.5">
+                    Uang Kertas (Lembar) — {MONTH_NAMES[activeKasEditorMonth - 1]}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {DENOM_KERTAS.map((denom) => (
+                      <label key={denom} className="block">
+                        <span className="text-[10px] text-slate-500">
+                          Rp {denom.toLocaleString('id-ID')}
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={activeKasOverride.kertas?.[String(denom)] ?? 0}
+                          onChange={(e) =>
+                            updateKasDenom(activeKasEditorMonth, 'kertas', denom, e.target.value)
+                          }
+                          className="w-full h-7 px-2 border border-slate-300 rounded font-mono-num mt-0.5"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-md p-2.5">
+                  <div className="font-semibold text-slate-700 mb-1.5">
+                    Uang Logam (Keping) — {MONTH_NAMES[activeKasEditorMonth - 1]}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {DENOM_LOGAM.map((denom) => (
+                      <label key={denom} className="block">
+                        <span className="text-[10px] text-slate-500">
+                          Rp {denom.toLocaleString('id-ID')}
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={activeKasOverride.logam?.[String(denom)] ?? 0}
+                          onChange={(e) =>
+                            updateKasDenom(activeKasEditorMonth, 'logam', denom, e.target.value)
+                          }
+                          className="w-full h-7 px-2 border border-slate-300 rounded font-mono-num mt-0.5"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         )}
         </>
@@ -1154,6 +1545,26 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
           )}
           {(activeDoc === 'all' || activeDoc === 'sk_pbj') && (
             <DocSkPbj school={school} settings={settings} />
+          )}
+          {(activeDoc === 'all' || activeDoc === 'ba_pemeriksaan_kas') && (
+            <DocBaPemeriksaanKas
+              school={school}
+              settings={settings}
+              agg={agg}
+              items={items}
+              realisasi={realisasiData}
+              months={activeDoc === 'all' ? [kasMonth === 'all' ? 12 : kasMonth] : kasMonthsList}
+            />
+          )}
+          {(activeDoc === 'all' || activeDoc === 'register_penutupan_kas') && (
+            <DocRegisterPenutupanKas
+              school={school}
+              settings={settings}
+              agg={agg}
+              items={items}
+              realisasi={realisasiData}
+              months={activeDoc === 'all' ? [kasMonth === 'all' ? 12 : kasMonth] : kasMonthsList}
+            />
           )}
         </div>
       </div>

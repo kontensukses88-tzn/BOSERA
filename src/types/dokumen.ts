@@ -10,7 +10,19 @@ export type DokumenId =
   | 'analisis_honor'
   | 'analisis_buku'
   | 'analisis_pemeliharaan'
-  | 'sk_pbj';
+  | 'sk_pbj'
+  | 'ba_pemeriksaan_kas'
+  | 'register_penutupan_kas';
+
+export interface KasMonthlyOverride {
+  kertas?: Record<string, number>;
+  logam?: Record<string, number>;
+  saldoBankOverride?: number | null;
+  suratBerharga?: number;
+  penjelasanPerbedaan?: string;
+  penerimaanOverride?: number | null;
+  pengeluaranOverride?: number | null;
+}
 
 export interface TimPbjMember {
   id: string;
@@ -62,4 +74,14 @@ export interface DokumenPelaporanSettings {
   nomorSkPbj?: string;
   tanggalSkPbj?: string; // YYYY-MM-DD
   timPbjRows?: TimPbjMember[];
+  // Berita Acara Pemeriksaan Kas & Register Penutupan Kas
+  kasSumberDanaLabel?: string;
+  skKepsekNomor?: string;
+  skKepsekTanggal?: string; // YYYY-MM-DD
+  skBupatiNomor?: string;
+  skBupatiTanggal?: string; // YYYY-MM-DD
+  skBendaharaNomor?: string;
+  skBendaharaTanggal?: string; // YYYY-MM-DD
+  kasDataSource?: 'realisasi' | 'rkas';
+  kasMonthlyOverrides?: Record<string, KasMonthlyOverride>;
 }
