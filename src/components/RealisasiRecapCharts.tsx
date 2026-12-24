@@ -102,6 +102,59 @@ function truncateText(text: string, maxLen: number): string {
   return `${text.slice(0, maxLen - 1)}…`;
 }
 
+function resolveEffectiveVendorName(
+  tx: RealisasiTransaction,
+  vendors: RealisasiVendor[]
+): string {
+  const canonicalByLower = new Map<string, string>();
+  const nonSiplahNames: string[] = [];
+  for (const v of vendors) {
+    const nm = (v.nama || '').trim();
+    if (!nm) continue;
+    const low = nm.toLowerCase();
+    if (!canonicalByLower.has(low)) {
+      canonicalByLower.set(low, nm);
+    }
+    if (!low.includes('siplah')) {
+      nonSiplahNames.push(nm);
+    }
+  }
+  const canonicalize = (raw: string): string => {
+    const clean = raw.trim();
+    return canonicalByLower.get(clean.toLowerCase()) || clean;
+  };
+
+  // 1. Explicit SIPLah vendor selected from dropdown
+  if (tx.siplahVendorNama && tx.siplahVendorNama.trim()) {
+    return canonicalize(tx.siplahVendorNama);
+  }
+
+  // 2. Legacy SIPLah pattern inside keterangan: "Pembelanjaan SIPLah - PO: xxx - Nama Vendor"
+  const ket = (tx.keterangan || '').trim();
+  const m = ket.match(/Pembelanjaan SIPLah\s*-\s*PO:\s*[^-|]+\s*-\s*([^|]+)/i);
+  if (m && m[1] && m[1].trim()) {
+    return canonicalize(m[1]);
+  }
+
+  // 3. Fallback for SIPLah transactions whose keterangan mentions a registered non-SIPLah vendor
+  const isSiplahTx =
+    (tx.jenisTransaksi || '').toLowerCase().includes('siplah') ||
+    (tx.vendorNama || '').toLowerCase().includes('siplah');
+  if (isSiplahTx && ket && nonSiplahNames.length > 0) {
+    const ketLower = ket.toLowerCase();
+    const sorted = [...nonSiplahNames].sort((a, b) => b.length - a.length);
+    for (const candidate of sorted) {
+      if (candidate.length >= 3 && ketLower.includes(candidate.toLowerCase())) {
+        return candidate;
+      }
+    }
+  }
+
+  // 4. Default to transaction vendorNama
+  const rawVendor = (tx.vendorNama || '').trim();
+  return rawVendor ? canonicalize(rawVendor) : UNASSIGNED_VENDOR_LABEL;
+}
+
 export const RealisasiRecapCharts: React.FC<RealisasiRecapChartsProps> = ({
   sourceItems,
   monthlyRows,
@@ -136,8 +189,7 @@ export const RealisasiRecapCharts: React.FC<RealisasiRecapChartsProps> = ({
       if (name) vendorSet.add(name);
     }
     for (const tx of transactions) {
-      const name = (tx.vendorNama || '').trim();
-      vendorSet.add(name || UNASSIGNED_VENDOR_LABEL);
+      vendorSet.add(resolveEffectiveVendorName(tx, vendors));
     }
 
     const snpMap = new Map<string, { key: string; code: string; label: string }>();
@@ -244,7 +296,7 @@ export const RealisasiRecapCharts: React.FC<RealisasiRecapChartsProps> = ({
     }> = [];
 
     for (const tx of transactions) {
-      const vName = (tx.vendorNama || '').trim() || UNASSIGNED_VENDOR_LABEL;
+      const vName = resolveEffectiveVendorName(tx, vendors);
       if (vendorFilter !== 'ALL' && vName !== vendorFilter) continue;
 
       for (const ti of tx.items) {
@@ -267,7 +319,7 @@ export const RealisasiRecapCharts: React.FC<RealisasiRecapChartsProps> = ({
       }
     }
     return rows;
-  }, [transactions, itemMap, kategoriFilter, vendorFilter, snpFilter, programFilter]);
+  }, [transactions, vendors, itemMap, kategoriFilter, vendorFilter, snpFilter, programFilter]);
 
   // Compute global (unfiltered) summary for collapsed header
   const overallTotals = useMemo(() => {
