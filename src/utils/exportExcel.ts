@@ -8,6 +8,7 @@ import {
   computeMonthlyRecapBySnp,
 } from './rkasMath';
 import { REF_KEGIATAN_LIST } from '../data/refKegiatan';
+import { formatTanggalIndo } from './terbilang';
 
 export type ExportMode = 'active' | 'template';
 
@@ -434,7 +435,7 @@ export async function exportRkasToExcel(
   // Signature block (3 columns)
   rowIdx += 2;
   const sigTop = rowIdx;
-  ws.getCell(sigTop, 1).value = `Telah diverifikasi\nTanggal ${school.tgl_verifikasi || '[DD Month YYYY]'}\nPengawas Bina`;
+  ws.getCell(sigTop, 1).value = `Telah diverifikasi\nTanggal ${school.tgl_verifikasi ? formatTanggalIndo(school.tgl_verifikasi) : '[DD Month YYYY]'}\nPengawas Bina`;
   ws.getCell(sigTop, 2).value = `Mengetahui,\nKepala Sekolah,`;
   ws.getCell(sigTop, 4).value = `Bendahara,`;
 

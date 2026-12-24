@@ -547,7 +547,7 @@ export const DocSuratEdaran: React.FC<DocRenderProps> = ({ school, settings, agg
 /* 3. LEMBAR PENGESAHAN RKAS (Landscape, 1 Halaman)                   */
 /* ------------------------------------------------------------------ */
 export const DocLembarPengesahan: React.FC<DocRenderProps> = ({ school, settings, agg }) => {
-  const tglSah = school.tgl_pengesahan || formatTanggalIndo(settings.tanggalDokumen);
+  const tglSah = formatTanggalIndo(school.tgl_pengesahan || settings.tanggalDokumen);
 
   return (
     <section className="doc-sheet doc-sheet-landscape bg-white text-slate-900">

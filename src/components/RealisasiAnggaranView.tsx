@@ -53,6 +53,7 @@ import {
 } from '../services/sheetsDb';
 import { APPS_SCRIPT_TEMPLATE, pushRealisasiTabsToGas } from '../services/sheetsGas';
 import { MONTH_NAMES, MONTH_SHORT, formatNumber, formatRupiah } from '../utils/rkasMath';
+import { formatTanggalIndo } from '../utils/terbilang';
 import {
   buildRealisasiMonthlyRows,
   makeCategoryBadgeClass,
@@ -2252,7 +2253,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            {tx.tanggal} · {MONTH_SHORT[tx.bulan - 1]}
+                            {formatTanggalIndo(tx.tanggal)} · {MONTH_SHORT[tx.bulan - 1]}
                           </div>
                         </td>
                         <td className="px-4 py-2.5 whitespace-nowrap font-medium text-blue-900">
@@ -2632,7 +2633,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
 
               <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
                 <div><strong>No. Bukti:</strong> {viewingTx.noBukti}</div>
-                <div><strong>Tanggal:</strong> {viewingTx.tanggal} ({MONTH_NAMES[viewingTx.bulan - 1]})</div>
+                <div><strong>Tanggal:</strong> {formatTanggalIndo(viewingTx.tanggal)} ({MONTH_NAMES[viewingTx.bulan - 1]})</div>
                 <div><strong>Jenis Transaksi:</strong> {viewingTx.jenisTransaksi}</div>
                 <div><strong>Vendor / Penerima:</strong> {viewingTx.vendorNama}</div>
                 {viewingTx.nomorPo && (

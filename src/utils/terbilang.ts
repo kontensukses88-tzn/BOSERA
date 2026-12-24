@@ -79,17 +79,44 @@ const BULAN_INDO = [
 
 const HARI_INDO = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
-function parseLocalDate(isoDate: string): Date | null {
-  const m = (isoDate || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return Number.isNaN(d.getTime()) ? null : d;
+function parseLocalDate(rawDate: string): Date | null {
+  const s = (rawDate || '').trim();
+  if (!s) return null;
+
+  // YYYY-MM-DD or YYYY/MM/DD (with optional ISO time suffix)
+  const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/);
+  if (iso) {
+    const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  // DD-MM-YYYY or DD/MM/YYYY
+  const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmy) {
+    const d = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  // Already Indonesian month name e.g. "7 Januari 2027" or "24 Desember 2026"
+  const indo = s.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+  if (indo) {
+    const mIdx = BULAN_INDO.findIndex(
+      (b) => b.toLowerCase() === indo[2].toLowerCase()
+    );
+    if (mIdx >= 0) {
+      const d = new Date(Number(indo[3]), mIdx, Number(indo[1]));
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+  }
+
+  return null;
 }
 
 export function formatTanggalIndo(isoDate: string): string {
   const d = parseLocalDate(isoDate);
   if (!d) return isoDate || '—';
-  return `${d.getDate()} ${BULAN_INDO[d.getMonth()]} ${d.getFullYear()}`;
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${dd} ${BULAN_INDO[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 export function getPartsTanggalIndo(isoDate: string): {

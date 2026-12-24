@@ -22,6 +22,7 @@ import {
   formatNumber,
   formatRupiah,
 } from '../utils/rkasMath';
+import { formatTanggalIndo } from '../utils/terbilang';
 
 interface PrintRbkViewProps {
   school: SchoolProfile;
@@ -945,7 +946,7 @@ export const PrintRbkView: React.FC<PrintRbkViewProps> = ({
           <div className="print-break-inside-avoid pt-6 border-t border-black grid grid-cols-3 gap-6 text-center text-xs text-black">
             <div>
               <div>Telah diverifikasi</div>
-              <div>Tanggal {school.tgl_verifikasi || '[DD Month YYYY]'}</div>
+              <div>Tanggal {school.tgl_verifikasi ? formatTanggalIndo(school.tgl_verifikasi) : '[DD Month YYYY]'}</div>
               <div className="font-semibold mt-1">Pengawas Bina</div>
               <div className="h-16" />
               <div className="font-semibold underline">
@@ -969,7 +970,7 @@ export const PrintRbkView: React.FC<PrintRbkViewProps> = ({
             </div>
 
             <div>
-              <div>{school.kecamatan}, {school.tgl_pengesahan || '................ 2027'}</div>
+              <div>{school.kecamatan}, {school.tgl_pengesahan ? formatTanggalIndo(school.tgl_pengesahan) : '................ 2027'}</div>
               <div className="font-semibold mt-1">Bendahara,</div>
               <div className="h-20" />
               <div className="font-semibold underline">
