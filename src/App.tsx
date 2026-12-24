@@ -145,6 +145,14 @@ const NAV_GROUPS: Array<{ title: string; items: NavItemConfig[] }> = [
     title: 'Pelaporan & Realisasi',
     items: [
       {
+        id: 'realisasi',
+        label: 'Realisasi Anggaran',
+        icon: Wallet,
+        iconIdle: 'bg-emerald-500/20 text-emerald-300',
+        iconActive: 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/40',
+        activeRow: 'bg-emerald-500/15 text-white ring-1 ring-emerald-400/35',
+      },
+      {
         id: 'print',
         label: 'Cetak & Ekspor RBK',
         icon: Printer,
@@ -167,14 +175,6 @@ const NAV_GROUPS: Array<{ title: string; items: NavItemConfig[] }> = [
         iconIdle: 'bg-cyan-500/20 text-cyan-300',
         iconActive: 'bg-cyan-500 text-white shadow-sm shadow-cyan-500/40',
         activeRow: 'bg-cyan-500/15 text-white ring-1 ring-cyan-400/35',
-      },
-      {
-        id: 'realisasi',
-        label: 'Realisasi Anggaran',
-        icon: Wallet,
-        iconIdle: 'bg-emerald-500/20 text-emerald-300',
-        iconActive: 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/40',
-        activeRow: 'bg-emerald-500/15 text-white ring-1 ring-emerald-400/35',
       },
     ],
   },
