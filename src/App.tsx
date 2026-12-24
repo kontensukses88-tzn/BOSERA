@@ -457,7 +457,7 @@ export default function App() {
   const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Kertas Kerja RKAS';
 
   return (
-    <div className="min-h-screen md:h-dvh md:overflow-hidden print:block print:h-auto print:overflow-visible bg-slate-50 flex text-slate-900">
+    <div className="min-h-screen md:h-dvh md:overflow-hidden print:block print:h-auto print:overflow-visible print:bg-white bg-slate-50 flex text-slate-900">
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div

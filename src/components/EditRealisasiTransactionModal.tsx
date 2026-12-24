@@ -528,25 +528,42 @@ export const EditRealisasiTransactionModal: React.FC<
                       <label className="text-[11px] font-semibold text-blue-950">
                         Nama Vendor (SIPLah) <span className="text-red-600">*</span>
                       </label>
-                      {activeVendorName && siplahVendorNama.trim() !== activeVendorName && (
-                        <button
-                          type="button"
-                          onClick={() => setSiplahVendorNama(activeVendorName)}
-                          className="text-[10px] font-medium text-blue-800 hover:underline"
-                        >
-                          Salin dari Penerima
-                        </button>
-                      )}
+                      {activeVendorName &&
+                        vendors.some((v) => v.nama === activeVendorName) &&
+                        siplahVendorNama.trim() !== activeVendorName && (
+                          <button
+                            type="button"
+                            onClick={() => setSiplahVendorNama(activeVendorName)}
+                            className="text-[10px] font-medium text-blue-800 hover:underline"
+                          >
+                            Salin dari Penerima
+                          </button>
+                        )}
                     </div>
-                    <input
-                      type="text"
+                    <select
                       value={siplahVendorNama}
                       onChange={(e) => setSiplahVendorNama(e.target.value)}
-                      placeholder="Contoh: CV Sinar Jaya / Toko Buku ABC"
                       className={`w-full h-8 px-2.5 bg-white border rounded-md ${
                         !siplahVendorNama.trim() ? 'border-amber-400' : 'border-blue-300'
                       }`}
-                    />
+                    >
+                      <option value="">
+                        {vendors.length > 0
+                          ? '-- Pilih Vendor Terdaftar --'
+                          : '-- Belum ada vendor terdaftar --'}
+                      </option>
+                      {siplahVendorNama.trim() &&
+                        !vendors.some((v) => v.nama === siplahVendorNama.trim()) && (
+                          <option value={siplahVendorNama.trim()}>
+                            {siplahVendorNama.trim()}
+                          </option>
+                        )}
+                      {vendors.map((v) => (
+                        <option key={v.id} value={v.nama}>
+                          {v.nama}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
                 <div className="text-[11px] text-blue-900/80 leading-snug">

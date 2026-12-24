@@ -1263,7 +1263,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   }
 
   return (
-    <div className="p-5 space-y-5 max-w-7xl mx-auto">
+    <div className="p-5 space-y-5 max-w-7xl mx-auto print:p-0 print:space-y-0 print:max-w-none print:m-0 print:bg-white">
       <div className={viewingTx || activeSiGroup ? 'space-y-5 print:hidden' : 'space-y-5'}>
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -2083,25 +2083,38 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                             <label className="text-[11px] font-semibold text-blue-950">
                               Nama Vendor (SIPLah) <span className="text-red-600">*</span>
                             </label>
-                            {selectedVendorName && txSiplahVendorNama.trim() !== selectedVendorName && (
-                              <button
-                                type="button"
-                                onClick={() => setTxSiplahVendorNama(selectedVendorName)}
-                                className="text-[10px] font-medium text-blue-800 hover:underline"
-                              >
-                                Salin dari Penerima
-                              </button>
-                            )}
+                            {selectedVendorName &&
+                              store.vendors.some((v) => v.nama === selectedVendorName) &&
+                              txSiplahVendorNama.trim() !== selectedVendorName && (
+                                <button
+                                  type="button"
+                                  onClick={() => setTxSiplahVendorNama(selectedVendorName)}
+                                  className="text-[10px] font-medium text-blue-800 hover:underline"
+                                >
+                                  Salin dari Penerima
+                                </button>
+                              )}
                           </div>
-                          <input
-                            type="text"
+                          <select
                             value={txSiplahVendorNama}
                             onChange={(e) => setTxSiplahVendorNama(e.target.value)}
-                            placeholder="Contoh: CV Sinar Jaya / Toko Buku ABC"
                             className={`w-full h-8 px-2.5 bg-white border rounded-md ${
-                              !txSiplahVendorNama.trim() ? 'border-amber-400 focus:border-blue-900' : 'border-blue-300'
+                              !txSiplahVendorNama.trim()
+                                ? 'border-amber-400 focus:border-blue-900'
+                                : 'border-blue-300'
                             }`}
-                          />
+                          >
+                            <option value="">
+                              {store.vendors.length > 0
+                                ? '-- Pilih Vendor Terdaftar --'
+                                : '-- Belum ada vendor terdaftar --'}
+                            </option>
+                            {store.vendors.map((v) => (
+                              <option key={v.id} value={v.nama}>
+                                {v.nama}
+                              </option>
+                            ))}
+                          </select>
                         </div>
                       </div>
                       <div className="text-[11px] text-blue-900/80 leading-snug">
