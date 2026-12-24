@@ -1,19 +1,24 @@
-import React, { useEffect, useState } from 'react';
-import { Copy, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Copy, Lock, X } from 'lucide-react';
 import { BudgetItem } from '../types/rkas';
 import { MONTH_NAMES, formatRupiah } from '../utils/rkasMath';
 
 interface QuickDistributePopoverProps {
   item: BudgetItem | null;
+  lockedMonths?: number[];
   onClose: () => void;
   onApply: (itemId: string, sourceMonth: number, targetMonths: number[]) => void;
 }
 
+const EMPTY_MONTHS: number[] = [];
+
 export const QuickDistributePopover: React.FC<QuickDistributePopoverProps> = ({
   item,
+  lockedMonths = EMPTY_MONTHS,
   onClose,
   onApply,
 }) => {
+  const lockedSet = useMemo(() => new Set(lockedMonths), [lockedMonths]);
   const [sourceMonth, setSourceMonth] = useState<number>(1);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([2, 3, 4, 5, 6]);
 
@@ -24,7 +29,8 @@ export const QuickDistributePopover: React.FC<QuickDistributePopoverProps> = ({
       return e && (e.jumlah_rp > 0 || e.vol_1 > 0);
     });
     setSourceMonth(active || 1);
-  }, [item]);
+    setSelectedMonths((prev) => prev.filter((m) => !lockedMonths.includes(m)));
+  }, [item, lockedMonths]);
 
   if (!item) return null;
 
@@ -37,15 +43,24 @@ export const QuickDistributePopover: React.FC<QuickDistributePopoverProps> = ({
   };
 
   const toggleMonth = (m: number) => {
+    if (lockedSet.has(m)) return;
     setSelectedMonths((prev) =>
       prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m].sort((a, b) => a - b)
     );
   };
 
   const applyPreset = (targets: number[]) => {
-    onApply(item.id, sourceMonth, targets);
+    const allowedTargets = targets.filter((m) => !lockedSet.has(m) && m !== sourceMonth);
+    if (allowedTargets.length === 0) return;
+    onApply(item.id, sourceMonth, allowedTargets);
     onClose();
   };
+
+  const selectableSelected = selectedMonths.filter(
+    (m) => !lockedSet.has(m) && m !== sourceMonth
+  );
+  const hasAnyLockedTarget = (targets: number[]) =>
+    targets.some((m) => !lockedSet.has(m) && m !== sourceMonth);
 
   return (
     <div
@@ -72,6 +87,16 @@ export const QuickDistributePopover: React.FC<QuickDistributePopoverProps> = ({
         </div>
 
         <div className="p-5 space-y-4">
+          {lockedSet.size > 0 && (
+            <div className="flex items-start gap-2 px-3 py-2 bg-slate-100 border border-slate-300 rounded-lg text-[11px] text-slate-700">
+              <Lock className="w-3.5 h-3.5 text-slate-600 shrink-0 mt-0.5" />
+              <span>
+                Bulan yang sudah terealisasi ({lockedMonths.map((m) => MONTH_NAMES[m - 1].slice(0, 3)).join(', ')})
+                terkunci dan akan dilewati otomatis saat distribusi.
+              </span>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
               1. Pilih Bulan Sumber Nilai
@@ -85,9 +110,10 @@ export const QuickDistributePopover: React.FC<QuickDistributePopoverProps> = ({
                 const m = idx + 1;
                 const entry = item.months[String(m)];
                 const effVol = getEffectiveVol(m);
+                const isLockedM = lockedSet.has(m);
                 return (
                   <option key={m} value={m}>
-                    {name} — Vol: {effVol} {entry?.sat_1 || item.satuan_default} ({formatRupiah(entry?.jumlah_rp || 0)})
+                    {name}{isLockedM ? ' [Terealisasi]' : ''} — Vol: {effVol} {entry?.sat_1 || item.satuan_default} ({formatRupiah(entry?.jumlah_rp || 0)})
                   </option>
                 );
               })}
@@ -104,13 +130,13 @@ export const QuickDistributePopover: React.FC<QuickDistributePopoverProps> = ({
 
           <div>
             <div className="text-xs font-medium text-slate-700 mb-2">
-              2. Terapkan Cepat ke Periode
+              2. Terapkan Cepat ke Periode (Bulan Belum Terealisasi)
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => applyPreset(sourceMonth < 12 ? [sourceMonth + 1] : [])}
-                disabled={sourceMonth >= 12}
+                disabled={sourceMonth >= 12 || lockedSet.has(sourceMonth + 1)}
                 className="px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 text-left"
               >
                 Bulan Berikutnya ({sourceMonth < 12 ? MONTH_NAMES[sourceMonth] : '-'})
@@ -118,49 +144,56 @@ export const QuickDistributePopover: React.FC<QuickDistributePopoverProps> = ({
               <button
                 type="button"
                 onClick={() => applyPreset([1, 2, 3, 4, 5, 6])}
-                className="px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-left"
+                disabled={!hasAnyLockedTarget([1, 2, 3, 4, 5, 6])}
+                className="px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 text-left"
               >
                 Seluruh Semester 1 (Jan–Jun)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset([7, 8, 9, 10, 11, 12])}
-                className="px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-left"
+                disabled={!hasAnyLockedTarget([7, 8, 9, 10, 11, 12])}
+                className="px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 text-left"
               >
                 Seluruh Semester 2 (Jul–Des)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}
-                className="px-3 py-2 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 text-left"
+                disabled={!hasAnyLockedTarget([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}
+                className="px-3 py-2 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-40 text-left"
               >
                 Semua 12 Bulan (Jan–Des)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset([1, 2, 3])}
-                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-left"
+                disabled={!hasAnyLockedTarget([1, 2, 3])}
+                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 text-left"
               >
                 Triwulan 1 (Jan–Mar)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset([4, 5, 6])}
-                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-left"
+                disabled={!hasAnyLockedTarget([4, 5, 6])}
+                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 text-left"
               >
                 Triwulan 2 (Apr–Jun)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset([7, 8, 9])}
-                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-left"
+                disabled={!hasAnyLockedTarget([7, 8, 9])}
+                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 text-left"
               >
                 Triwulan 3 (Jul–Sep)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset([10, 11, 12])}
-                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-left"
+                disabled={!hasAnyLockedTarget([10, 11, 12])}
+                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 text-left"
               >
                 Triwulan 4 (Okt–Des)
               </button>
@@ -174,27 +207,31 @@ export const QuickDistributePopover: React.FC<QuickDistributePopoverProps> = ({
             <div className="grid grid-cols-4 gap-2">
               {MONTH_NAMES.map((name, idx) => {
                 const m = idx + 1;
-                const checked = selectedMonths.includes(m);
                 const isSource = m === sourceMonth;
+                const isLockedM = lockedSet.has(m);
+                const disabled = isSource || isLockedM;
+                const checked = selectedMonths.includes(m) && !disabled;
                 return (
                   <label
                     key={m}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
-                      isSource
+                    title={isLockedM ? 'Bulan sudah terealisasi dan terkunci' : undefined}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs ${
+                      disabled
                         ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
                         : checked
-                        ? 'bg-blue-50 border-blue-300 text-blue-900 font-medium'
-                        : 'bg-white border-slate-200 text-slate-700'
+                        ? 'bg-blue-50 border-blue-300 text-blue-900 font-medium cursor-pointer'
+                        : 'bg-white border-slate-200 text-slate-700 cursor-pointer'
                     }`}
                   >
                     <input
                       type="checkbox"
-                      disabled={isSource}
-                      checked={checked && !isSource}
+                      disabled={disabled}
+                      checked={checked}
                       onChange={() => toggleMonth(m)}
                       className="rounded border-slate-300"
                     />
                     <span className="truncate">{name.slice(0, 3)}</span>
+                    {isLockedM && <Lock className="w-3 h-3 shrink-0 ml-auto text-slate-400" />}
                   </label>
                 );
               })}
@@ -212,12 +249,12 @@ export const QuickDistributePopover: React.FC<QuickDistributePopoverProps> = ({
           </button>
           <button
             type="button"
-            disabled={selectedMonths.length === 0}
-            onClick={() => applyPreset(selectedMonths)}
+            disabled={selectableSelected.length === 0}
+            onClick={() => applyPreset(selectableSelected)}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-900 rounded-lg hover:bg-blue-800 disabled:opacity-50"
           >
             <Copy className="w-3.5 h-3.5" />
-            <span>Salin ke {selectedMonths.length} Bulan Terpilih</span>
+            <span>Salin ke {selectableSelected.length} Bulan Terpilih</span>
           </button>
         </div>
       </div>

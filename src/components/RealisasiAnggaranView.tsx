@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_JENIS_TRANSAKSI,
+  DokumenPerencanaanOverride,
   EMPTY_REALISASI_STATE,
   HonorRecipientEntry,
   PenerimaanDanaEntry,
@@ -62,6 +63,7 @@ import { PenerimaanDanaTab } from './PenerimaanDanaTab';
 import { EditRealisasiTransactionModal } from './EditRealisasiTransactionModal';
 import { RealisasiRecapCharts } from './RealisasiRecapCharts';
 import { HonorRecipientsEditor } from './HonorRecipientsEditor';
+import { DokumenPerencanaanSheet } from './DokumenPerencanaanSheet';
 
 interface RealisasiAnggaranViewProps {
   school: SchoolProfile;
@@ -76,6 +78,7 @@ interface RealisasiAnggaranViewProps {
   onGoToWorksheet: () => void;
   onOpenSheetsModal?: () => void;
   onGasSynced?: () => void;
+  onTransactionsChanged?: (transactions: RealisasiTransaction[]) => void;
 }
 
 type RealisasiTab = 'MONTHLY' | 'ANALISIS' | 'RIWAYAT' | 'REKAP' | 'MASTER' | 'DANA';
@@ -113,6 +116,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   onGoToWorksheet,
   onOpenSheetsModal,
   onGasSynced,
+  onTransactionsChanged,
 }) => {
   const [store, setStore] = useState<RealisasiStoreState>(EMPTY_REALISASI_STATE);
   const [loaded, setLoaded] = useState(false);
@@ -162,6 +166,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const [histJenisFilter, setHistJenisFilter] = useState<string>('ALL');
   const [histSearch, setHistSearch] = useState<string>('');
   const [viewingTx, setViewingTx] = useState<RealisasiTransaction | null>(null);
+  const [viewingTxTab, setViewingTxTab] = useState<'BUKTI' | 'PERENCANAAN' | 'BOTH'>('BUKTI');
+  const [showPerencanaanEditor, setShowPerencanaanEditor] = useState<boolean>(false);
   const [editingTx, setEditingTx] = useState<RealisasiTransaction | null>(null);
   const [viewingSiNoBukti, setViewingSiNoBukti] = useState<string | null>(null);
   const [showSiSettings, setShowSiSettings] = useState<boolean>(false);
@@ -269,6 +275,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             transactions: Array.isArray(saved.transactions) ? saved.transactions : [],
             siSettings: saved.siSettings,
             siDocOverrides: saved.siDocOverrides || {},
+            perencanaanDocOverrides: saved.perencanaanDocOverrides || {},
             penerimaanDana: Array.isArray(saved.penerimaanDana) ? saved.penerimaanDana : [],
           });
         }
@@ -291,6 +298,12 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     }, 250);
     return () => clearTimeout(t);
   }, [store, loaded]);
+
+  // Keep parent worksheet item locks in sync with live Riwayat Transaksi
+  useEffect(() => {
+    if (!loaded) return;
+    onTransactionsChanged?.(store.transactions);
+  }, [loaded, store.transactions, onTransactionsChanged]);
 
   const sourceItems = useMemo(() => {
     const base =
@@ -948,6 +961,30 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
         [noBuktiKey]: next,
       },
     }));
+  };
+
+  const handleSavePerencanaanOverride = (
+    txId: string,
+    next: DokumenPerencanaanOverride
+  ) => {
+    setStore((prev) => ({
+      ...prev,
+      perencanaanDocOverrides: {
+        ...(prev.perencanaanDocOverrides || {}),
+        [txId]: next,
+      },
+    }));
+  };
+
+  const handleResetPerencanaanOverride = (txId: string) => {
+    setStore((prev) => {
+      const nextMap = { ...(prev.perencanaanDocOverrides || {}) };
+      delete nextMap[txId];
+      return {
+        ...prev,
+        perencanaanDocOverrides: nextMap,
+      };
+    });
   };
 
   const handleSavePenerimaanDana = (entry: PenerimaanDanaEntry, isEdit: boolean) => {
@@ -2530,7 +2567,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       {viewingTx && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 print:static print:bg-white print:p-0">
           <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto print:shadow-none print:border-0 print:max-w-none print:max-h-none">
-            <div className="no-print px-5 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div className="no-print px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm font-semibold text-slate-900">
                 Rincian Bukti Realisasi: {viewingTx.noBukti}
               </div>
@@ -2541,11 +2578,21 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>Cetak</span>
+                  <span>
+                    {viewingTxTab === 'BOTH'
+                      ? 'Cetak Semua (2 Hal)'
+                      : viewingTxTab === 'PERENCANAAN'
+                      ? 'Cetak Perencanaan'
+                      : 'Cetak'}
+                  </span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewingTx(null)}
+                  onClick={() => {
+                    setViewingTx(null);
+                    setViewingTxTab('BUKTI');
+                    setShowPerencanaanEditor(false);
+                  }}
                   className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-md"
                 >
                   <X className="w-4 h-4" />
@@ -2553,6 +2600,28 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               </div>
             </div>
 
+            <div className="no-print px-5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-1.5">
+              {([
+                { id: 'BUKTI', label: 'Bukti Realisasi' },
+                { id: 'PERENCANAAN', label: 'Dokumen Perencanaan' },
+                { id: 'BOTH', label: 'Keduanya (2 Halaman)' },
+              ] as const).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setViewingTxTab(t.id)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                    viewingTxTab === t.id
+                      ? 'bg-blue-900 text-white border-blue-900'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {(viewingTxTab === 'BUKTI' || viewingTxTab === 'BOTH') && (
             <div className="p-6 space-y-4 text-xs text-black">
               <div className="text-center border-b-2 border-black pb-3">
                 <div className="text-sm font-bold uppercase">{school.nama_sekolah}</div>
@@ -2682,6 +2751,29 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                 </div>
               </div>
             </div>
+            )}
+
+            {(viewingTxTab === 'PERENCANAAN' || viewingTxTab === 'BOTH') && (
+              <div
+                className={`p-6 print:p-4 ${
+                  viewingTxTab === 'BOTH'
+                    ? 'border-t-2 border-dashed border-slate-300 print:border-t-0 break-before-page'
+                    : ''
+                }`}
+              >
+                <DokumenPerencanaanSheet
+                  transaction={viewingTx}
+                  school={school}
+                  vendor={store.vendors.find((v) => v.id === viewingTx.vendorId)}
+                  settings={effectiveSiSettings}
+                  override={store.perencanaanDocOverrides?.[viewingTx.id]}
+                  showEditor={showPerencanaanEditor}
+                  onToggleEditor={() => setShowPerencanaanEditor((v) => !v)}
+                  onChangeOverride={(next) => handleSavePerencanaanOverride(viewingTx.id, next)}
+                  onResetOverride={() => handleResetPerencanaanOverride(viewingTx.id)}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}

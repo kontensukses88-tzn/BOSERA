@@ -1413,12 +1413,14 @@ export interface MergeArkasPdfOptions {
   schoolId: string;
   ownerUid: string;
   defaultSumberDana: string;
+  lockedMonthsByItemId?: Record<string, Set<number>>;
 }
 
 export interface MergeArkasPdfResult {
   nextItems: BudgetItem[];
   addedCount: number;
   updatedItemCount: number;
+  skippedLockedCount: number;
   importedRowCount: number;
   monthsTouched: number[];
   totalImportedNominal: number;
@@ -1436,7 +1438,11 @@ export function mergeArkasPdfsIntoBudgetItems(
     schoolId,
     ownerUid,
     defaultSumberDana,
+    lockedMonthsByItemId,
   } = opts;
+  const lockedMap = lockedMonthsByItemId || {};
+  const hasAnyLockedMonth = (id: string) => Boolean(lockedMap[id] && lockedMap[id].size > 0);
+  const isMonthLocked = (id: string, m: number) => Boolean(lockedMap[id]?.has(m));
 
   const validDocs = docs.filter((d) => d.bulan && d.bulan >= 1 && d.bulan <= 12 && d.rows.length > 0);
   const monthsTouchedSet = new Set<number>(validDocs.map((d) => d.bulan as number));
@@ -1473,33 +1479,50 @@ export function mergeArkasPdfsIntoBudgetItems(
       normalizeMatchText(sumberDana),
     ].join('|');
 
+  const cloneBudgetItem = (it: BudgetItem): BudgetItem => ({
+    ...it,
+    months: Object.fromEntries(
+      Object.entries(it.months).map(([k, v]) => [k, { ...v }])
+    ),
+  });
+
+  const zeroMonthEntry = (it: BudgetItem, m: number) => {
+    const key = String(m);
+    const prev = it.months[key];
+    return {
+      bulan: m,
+      vol_1: 0,
+      sat_1: prev?.sat_1 || it.satuan_default,
+      vol_2: 0,
+      sat_2: '',
+      vol_3: 0,
+      sat_3: '',
+      cost_rp: prev?.cost_rp ?? it.harga_satuan,
+      jumlah_rp: 0,
+    };
+  };
+
   let workingItems: BudgetItem[] =
     mode === 'replace_all'
-      ? []
-      : existingItems.map((it) => ({
-          ...it,
-          months: Object.fromEntries(
-            Object.entries(it.months).map(([k, v]) => [k, { ...v }])
-          ),
-        }));
+      ? existingItems
+          .filter((it) => hasAnyLockedMonth(it.id))
+          .map((it) => {
+            const cloned = cloneBudgetItem(it);
+            for (let m = 1; m <= 12; m++) {
+              if (!isMonthLocked(it.id, m)) {
+                cloned.months[String(m)] = zeroMonthEntry(cloned, m);
+              }
+            }
+            return recalcBudgetItem(cloned);
+          })
+      : existingItems.map(cloneBudgetItem);
 
   if (mode === 'replace_month' && monthsTouched.length > 0) {
     workingItems = workingItems.map((it) => {
       const nextMonths = { ...it.months };
       for (const m of monthsTouched) {
-        const key = String(m);
-        const prev = nextMonths[key];
-        nextMonths[key] = {
-          bulan: m,
-          vol_1: 0,
-          sat_1: prev?.sat_1 || it.satuan_default,
-          vol_2: 0,
-          sat_2: '',
-          vol_3: 0,
-          sat_3: '',
-          cost_rp: prev?.cost_rp ?? it.harga_satuan,
-          jumlah_rp: 0,
-        };
+        if (isMonthLocked(it.id, m)) continue;
+        nextMonths[String(m)] = zeroMonthEntry(it, m);
       }
       return recalcBudgetItem({ ...it, months: nextMonths });
     });
@@ -1521,6 +1544,7 @@ export function mergeArkasPdfsIntoBudgetItems(
   const writtenKeysInMonth = new Set<string>();
   const existingIds = new Set<string>(workingItems.map((i) => i.id));
   const updatedExistingIds = new Set<string>();
+  const skippedLockedKeys = new Set<string>();
   let addedCount = 0;
   let importedRowCount = 0;
   let totalImportedNominal = 0;
@@ -1562,6 +1586,10 @@ export function mergeArkasPdfsIntoBudgetItems(
 
       if (existingIdx !== undefined) {
         const target = workingItems[existingIdx];
+        if (isMonthLocked(target.id, m)) {
+          skippedLockedKeys.add(`${target.id}:${m}`);
+          continue;
+        }
         const prevEntry = target.months[mKey];
         const nextVol = writtenKeysInMonth.has(monthDupKey)
           ? (Number(prevEntry?.vol_1) || 0) + effectiveVol
@@ -1661,15 +1689,18 @@ export function mergeArkasPdfsIntoBudgetItems(
     }
   }
 
-  // When replacing months, drop rows that became completely 0 across all 12 months
+  // When replacing months, drop rows that became completely 0 across all 12 months (never drop items with realized months)
   if (mode === 'replace_month') {
-    workingItems = workingItems.filter((it) => it.total_tahunan > 0);
+    workingItems = workingItems.filter(
+      (it) => it.total_tahunan > 0 || hasAnyLockedMonth(it.id)
+    );
   }
 
   return {
     nextItems: workingItems.sort((a, b) => a.kode_anggaran.localeCompare(b.kode_anggaran)),
     addedCount,
     updatedItemCount: updatedExistingIds.size,
+    skippedLockedCount: skippedLockedKeys.size,
     importedRowCount,
     monthsTouched,
     totalImportedNominal,

@@ -207,6 +207,8 @@ export default function App() {
     uploadedKegiatanGroups,
     raporInitialData,
     lockedSnapshot,
+    realizedItemLocks,
+    syncRealizedItemLocks,
     realisasiSyncVersion,
     loadingData,
     savingState,
@@ -345,6 +347,12 @@ export default function App() {
     syncSchoolInfo: boolean;
   }) => {
     if (!school) return;
+    const lockedMonthsByItemId: Record<string, Set<number>> = {};
+    for (const [id, info] of Object.entries(realizedItemLocks)) {
+      if (info?.months?.length) {
+        lockedMonthsByItemId[id] = new Set(info.months);
+      }
+    }
     const result = mergeArkasPdfsIntoBudgetItems({
       docs,
       existingItems: items,
@@ -354,6 +362,7 @@ export default function App() {
       schoolId: school.id,
       ownerUid: school.ownerUid,
       defaultSumberDana: school.sumber_dana || 'BOSP Reguler',
+      lockedMonthsByItemId,
     });
 
     await setBudgetItemsDirectly(result.nextItems);
@@ -373,9 +382,13 @@ export default function App() {
     }
 
     const monthLabels = result.monthsTouched.map((m) => MONTH_SHORT[m - 1]).join(', ');
+    const skippedText =
+      result.skippedLockedCount > 0
+        ? ` · ${result.skippedLockedCount} volume bulan terkunci dilewati`
+        : '';
     setSaveFeedback({
       ok: true,
-      text: `Impor PDF ARKAS selesai (${monthLabels}): ${result.importedRowCount} baris diproses (+${result.addedCount} item baru, ${result.updatedItemCount} diperbarui) · Total ${formatRupiah(result.totalImportedNominal)}.`,
+      text: `Impor PDF ARKAS selesai (${monthLabels}): ${result.importedRowCount} baris diproses (+${result.addedCount} item baru, ${result.updatedItemCount} diperbarui${skippedText}) · Total ${formatRupiah(result.totalImportedNominal)}.`,
     });
     setTimeout(() => setSaveFeedback(null), 6500);
   };
@@ -395,10 +408,16 @@ export default function App() {
   };
 
   const handleRequestUnlockBudget = () => {
+    const lockedMonthTotal = items.reduce(
+      (sum, it) => sum + (realizedItemLocks[it.id]?.months?.length || 0),
+      0
+    );
     setPendingConfirm({
       title: 'Buka Kunci Anggaran RKAS?',
       description:
-        'Membuka kunci memungkinkan Kertas Kerja RKAS diedit kembali. Snapshot yang sedang dipakai pada Realisasi Anggaran tetap tersimpan hingga Anda mengunci ulang.',
+        lockedMonthTotal > 0
+          ? `Membuka kunci memungkinkan Kertas Kerja RKAS diedit kembali, kecuali ${lockedMonthTotal} volume bulan yang sudah masuk Riwayat Transaksi (tetap terkunci otomatis; bulan lainnya tetap bisa diubah). Snapshot Realisasi Anggaran tetap tersimpan hingga Anda mengunci ulang.`
+          : 'Membuka kunci memungkinkan Kertas Kerja RKAS diedit kembali. Snapshot yang sedang dipakai pada Realisasi Anggaran tetap tersimpan hingga Anda mengunci ulang.',
       confirmLabel: 'Buka Kunci',
       onConfirm: async () => {
         const res = await unlockBudget();
@@ -767,6 +786,7 @@ export default function App() {
               items={items}
               role={effectiveRole}
               isLocked={school.status_pengesahan === 'disetujui'}
+              realizedItemLocks={realizedItemLocks}
               activeSumberDana={activeSumberDana}
               kegiatanList={mergedKegiatanList}
               customRefs={allSchoolRefs}
@@ -987,6 +1007,7 @@ export default function App() {
               onGoToWorksheet={() => setActiveTab('worksheet')}
               onOpenSheetsModal={() => setSheetsModalOpen(true)}
               onGasSynced={markGasSyncedNow}
+              onTransactionsChanged={syncRealizedItemLocks}
             />
           )}
         </main>
@@ -1019,6 +1040,7 @@ export default function App() {
 
       <QuickDistributePopover
         item={quickDistItem}
+        lockedMonths={quickDistItem ? realizedItemLocks[quickDistItem.id]?.months : undefined}
         onClose={() => setQuickDistItem(null)}
         onApply={(itemId, srcMonth, targets) => {
           updateBudgetItem(

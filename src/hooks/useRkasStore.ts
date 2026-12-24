@@ -7,9 +7,12 @@ import {
   loadWorkspaceFromLocalDb,
 } from '../services/localDb';
 import {
+  buildRealizedItemLocks,
   EMPTY_REALISASI_STATE,
   RealisasiLockedSnapshot,
   RealisasiStoreState,
+  RealisasiTransaction,
+  RealizedItemLockInfo,
 } from '../types/realisasi';
 import {
   CatalogChunkRecord,
@@ -104,6 +107,7 @@ export function useRkasStore() {
 
   const [loadingData, setLoadingData] = useState(true);
   const [lockedSnapshot, setLockedSnapshot] = useState<RealisasiLockedSnapshot | null>(null);
+  const [realizedItemLocks, setRealizedItemLocks] = useState<Record<string, RealizedItemLockInfo>>({});
   const [realisasiSyncVersion, setRealisasiSyncVersion] = useState(0);
   const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -118,6 +122,7 @@ export function useRkasStore() {
   const latestKegiatanChunksRef = useRef<KegiatanChunkRecord[]>([]);
   const latestRaporRef = useRef<RaporSpreadsheetData>(EMPTY_RAPOR);
   const latestGasConfigRef = useRef<GasSyncConfig | null>(null);
+  const latestRealizedLocksRef = useRef<Record<string, RealizedItemLockInfo>>({});
 
   const dirtyKeysRef = useRef<Set<LocalStoreKey>>(new Set());
   const debounceTimersRef = useRef<Map<LocalStoreKey, ReturnType<typeof setTimeout>>>(new Map());
@@ -131,6 +136,13 @@ export function useRkasStore() {
   latestKegiatanChunksRef.current = kegiatanChunks;
   latestRaporRef.current = raporInitialData;
   latestGasConfigRef.current = gasConfig;
+  latestRealizedLocksRef.current = realizedItemLocks;
+
+  const syncRealizedItemLocks = useCallback((transactions: RealisasiTransaction[]) => {
+    const nextLocks = buildRealizedItemLocks(transactions);
+    latestRealizedLocksRef.current = nextLocks;
+    setRealizedItemLocks(nextLocks);
+  }, []);
 
   const clearAllTimers = useCallback(() => {
     for (const t of debounceTimersRef.current.values()) clearTimeout(t);
@@ -288,7 +300,14 @@ export function useRkasStore() {
         setRaporInitialData(snap.rapor);
         setGasConfig(snap.gasConfig);
 
-        const savedSnap = await dbGet<RealisasiLockedSnapshot>('rkasLockedSnapshot');
+        const [savedSnap, savedRealisasi] = await Promise.all([
+          dbGet<RealisasiLockedSnapshot>('rkasLockedSnapshot'),
+          dbGet<RealisasiStoreState>('realisasiData'),
+        ]);
+        const initialLocks = buildRealizedItemLocks(savedRealisasi?.transactions);
+        latestRealizedLocksRef.current = initialLocks;
+        setRealizedItemLocks(initialLocks);
+
         if (savedSnap && Array.isArray(savedSnap.items)) {
           setLockedSnapshot(savedSnap);
         } else if (activeSchool.status_pengesahan === 'disetujui') {
@@ -514,6 +533,9 @@ export function useRkasStore() {
       ];
       if (data.hasRealisasiTabs && data.realisasi) {
         dbWrites.push(dbSet('realisasiData', data.realisasi));
+        const pulledLocks = buildRealizedItemLocks(data.realisasi.transactions);
+        latestRealizedLocksRef.current = pulledLocks;
+        setRealizedItemLocks(pulledLocks);
         if (data.lockedSnapshot) {
           setLockedSnapshot(data.lockedSnapshot);
           dbWrites.push(dbSet('rkasLockedSnapshot', data.lockedSnapshot));
@@ -859,7 +881,26 @@ export function useRkasStore() {
       const target = currentList.find((it) => it.id === itemId);
       if (!target) return;
 
-      const toSave = recalcBudgetItem(updater(target));
+      const candidate = recalcBudgetItem(updater(target));
+      const lock = latestRealizedLocksRef.current[itemId];
+      let toSave = candidate;
+
+      if (lock && lock.months.length > 0) {
+        const nextMonths = { ...candidate.months };
+        for (const m of lock.months) {
+          const mKey = String(m);
+          if (target.months[mKey]) {
+            nextMonths[mKey] = { ...target.months[mKey] };
+          }
+        }
+        toSave = recalcBudgetItem({
+          ...candidate,
+          satuan_default: target.satuan_default,
+          harga_satuan: target.harga_satuan,
+          months: nextMonths,
+        });
+      }
+
       const nextList = currentList.map((it) => (it.id === itemId ? toSave : it));
       latestItemsRef.current = nextList;
       setItems(nextList);
@@ -876,6 +917,7 @@ export function useRkasStore() {
   const deleteBudgetItem = useCallback(
     async (itemId: string) => {
       if (latestSchoolRef.current?.status_pengesahan === 'disetujui') return;
+      if (latestRealizedLocksRef.current[itemId]) return;
       const nextList = latestItemsRef.current.filter((it) => it.id !== itemId);
       await setBudgetItemsDirectly(nextList);
     },
@@ -886,18 +928,33 @@ export function useRkasStore() {
     async (mode: 'RESET_VOLUMES' | 'CLEAR_ALL' | 'RESTORE_TEMPLATE') => {
       const currentSchool = latestSchoolRef.current;
       if (!currentSchool || currentSchool.status_pengesahan === 'disetujui') return;
+      const locks = latestRealizedLocksRef.current;
+
+      const zeroUnrealizedMonthsOnly = (it: BudgetItem): BudgetItem => {
+        const lockedMonths = new Set(locks[it.id]?.months || []);
+        const empty = createEmptyMonths(it.satuan_default, it.harga_satuan);
+        for (const m of lockedMonths) {
+          const mKey = String(m);
+          if (it.months[mKey]) empty[mKey] = { ...it.months[mKey] };
+        }
+        return recalcBudgetItem({ ...it, months: empty });
+      };
 
       if (mode === 'RESET_VOLUMES') {
         const nextList = latestItemsRef.current.map((it) =>
-          recalcBudgetItem({
+          locks[it.id]?.months?.length ? zeroUnrealizedMonthsOnly(it) : recalcBudgetItem({
             ...it,
             months: createEmptyMonths(it.satuan_default, it.harga_satuan),
           })
         );
         await setBudgetItemsDirectly(nextList);
       } else if (mode === 'CLEAR_ALL') {
-        await setBudgetItemsDirectly([]);
+        const preservedLocked = latestItemsRef.current
+          .filter((it) => Boolean(locks[it.id]?.months?.length))
+          .map(zeroUnrealizedMonthsOnly);
+        await setBudgetItemsDirectly(preservedLocked);
       } else {
+        if (Object.values(locks).some((l) => l.months.length > 0)) return;
         const starterItems = createStarterBudgetItems(
           currentSchool.ownerUid || DEFAULT_OWNER_UID,
           currentSchool.id
@@ -1060,6 +1117,7 @@ export function useRkasStore() {
     ) => {
       const currentSchool = latestSchoolRef.current;
       if (!currentSchool || currentSchool.status_pengesahan === 'disetujui') return;
+      if (latestRealizedLocksRef.current[itemId]) return;
 
       const target = latestItemsRef.current.find((it) => it.id === itemId);
       if (!target) return;
@@ -1117,8 +1175,10 @@ export function useRkasStore() {
       if (!currentSchool || currentSchool.status_pengesahan === 'disetujui') return 0;
 
       let count = 0;
+      const locks = latestRealizedLocksRef.current;
       const nextList = latestItemsRef.current.map((it) => {
         if (it.kode_kegiatan !== sourceKodeKegiatan) return it;
+        if (locks[it.id]) return it;
         count += 1;
         return {
           ...it,
@@ -2194,9 +2254,16 @@ export function useRkasStore() {
     await dbSet('school', nextSchool);
     setLastSavedAt(new Date());
     setSavingState('saved');
+    const lockedMonthTotal = latestItemsRef.current.reduce(
+      (sum, it) => sum + (latestRealizedLocksRef.current[it.id]?.months?.length || 0),
+      0
+    );
     return {
       ok: true,
-      message: 'Kunci anggaran dibuka. Kertas Kerja RKAS kini dapat diedit kembali.',
+      message:
+        lockedMonthTotal > 0
+          ? `Kunci anggaran dibuka. ${lockedMonthTotal} volume bulan yang sudah masuk Riwayat Transaksi tetap terkunci otomatis (bulan lainnya tetap bisa diubah).`
+          : 'Kunci anggaran dibuka. Kertas Kerja RKAS kini dapat diedit kembali.',
     };
   }, []);
 
@@ -2216,6 +2283,8 @@ export function useRkasStore() {
     uploadedKegiatanGroups,
     raporInitialData,
     lockedSnapshot,
+    realizedItemLocks,
+    syncRealizedItemLocks,
     realisasiSyncVersion,
     loadingData,
     savingState,

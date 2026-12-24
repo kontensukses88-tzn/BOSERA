@@ -176,6 +176,23 @@ export interface PenerimaanDanaEntry {
   createdAt: string;
 }
 
+export interface DokumenPerencanaanOverride {
+  noPesanan?: string;
+  namaSatuanPendidikan?: string;
+  alamatSatuanPendidikan?: string;
+  kategoriBarangJasa?: string;
+  spesifikasi?: string;
+  waktuSerahTerima?: string; // YYYY-MM-DD
+  lokasiSerahTerima?: string;
+  alokasiAnggaran?: string;
+  identitasPenyedia?: string;
+  npwpPenyedia?: string;
+  kota?: string;
+  jabatanPenandatangan?: string;
+  pelaksanaNama?: string;
+  pelaksanaNip?: string;
+}
+
 export interface RealisasiStoreState {
   vendors: RealisasiVendor[];
   customJenisTransaksi: string[];
@@ -184,6 +201,7 @@ export interface RealisasiStoreState {
   transactions: RealisasiTransaction[];
   siSettings?: StandingInstructionSettings;
   siDocOverrides?: Record<string, StandingInstructionDocOverride>;
+  perencanaanDocOverrides?: Record<string, DokumenPerencanaanOverride>;
   penerimaanDana?: PenerimaanDanaEntry[];
 }
 
@@ -194,6 +212,7 @@ export const EMPTY_REALISASI_STATE: RealisasiStoreState = {
   analysisQueue: [],
   transactions: [],
   siDocOverrides: {},
+  perencanaanDocOverrides: {},
   penerimaanDana: [],
 };
 
@@ -288,3 +307,94 @@ export interface RealisasiMonthlyLineRow {
   inQueue: boolean;
   status: 'BELUM' | 'ANALISIS' | 'SEBAGIAN' | 'SELESAI';
 }
+
+export interface RealizedMonthLockInfo {
+  bulan: number;
+  txCount: number;
+  noBuktis: string[];
+  totalRealisasi: number;
+}
+
+export interface RealizedItemLockInfo {
+  itemId: string;
+  txCount: number;
+  noBuktis: string[];
+  totalRealisasi: number;
+  months: number[];
+  monthLocks: Record<number, RealizedMonthLockInfo>;
+}
+
+export function buildRealizedItemLocks(
+  transactions: RealisasiTransaction[] | undefined | null
+): Record<string, RealizedItemLockInfo> {
+  const map: Record<string, RealizedItemLockInfo> = {};
+  if (!Array.isArray(transactions) || transactions.length === 0) return map;
+
+  const txIdSets: Record<string, Set<string>> = {};
+  const noBuktiSets: Record<string, Set<string>> = {};
+  const monthSets: Record<string, Set<number>> = {};
+  const monthTxIdSets: Record<string, Record<number, Set<string>>> = {};
+  const monthBuktiSets: Record<string, Record<number, Set<string>>> = {};
+
+  for (const tx of transactions) {
+    if (!tx || !Array.isArray(tx.items)) continue;
+    const buktiLabel = (tx.noBukti || '').trim() || tx.id;
+    for (const line of tx.items) {
+      if (!line || !line.itemId) continue;
+      const id = line.itemId;
+      if (!map[id]) {
+        map[id] = {
+          itemId: id,
+          txCount: 0,
+          noBuktis: [],
+          totalRealisasi: 0,
+          months: [],
+          monthLocks: {},
+        };
+        txIdSets[id] = new Set();
+        noBuktiSets[id] = new Set();
+        monthSets[id] = new Set();
+        monthTxIdSets[id] = {};
+        monthBuktiSets[id] = {};
+      }
+      if (!txIdSets[id].has(tx.id)) {
+        txIdSets[id].add(tx.id);
+        map[id].txCount += 1;
+      }
+      if (buktiLabel) noBuktiSets[id].add(buktiLabel);
+      const lineAmount = Number(line.jumlahRealisasi) || 0;
+      map[id].totalRealisasi += lineAmount;
+
+      if (typeof line.bulan === 'number' && line.bulan >= 1 && line.bulan <= 12) {
+        const m = line.bulan;
+        monthSets[id].add(m);
+        if (!map[id].monthLocks[m]) {
+          map[id].monthLocks[m] = {
+            bulan: m,
+            txCount: 0,
+            noBuktis: [],
+            totalRealisasi: 0,
+          };
+          monthTxIdSets[id][m] = new Set();
+          monthBuktiSets[id][m] = new Set();
+        }
+        if (!monthTxIdSets[id][m].has(tx.id)) {
+          monthTxIdSets[id][m].add(tx.id);
+          map[id].monthLocks[m].txCount += 1;
+        }
+        if (buktiLabel) monthBuktiSets[id][m].add(buktiLabel);
+        map[id].monthLocks[m].totalRealisasi += lineAmount;
+      }
+    }
+  }
+
+  for (const id of Object.keys(map)) {
+    map[id].noBuktis = Array.from(noBuktiSets[id]);
+    map[id].months = Array.from(monthSets[id]).sort((a, b) => a - b);
+    for (const m of map[id].months) {
+      map[id].monthLocks[m].noBuktis = Array.from(monthBuktiSets[id][m]);
+    }
+  }
+  return map;
+}
+

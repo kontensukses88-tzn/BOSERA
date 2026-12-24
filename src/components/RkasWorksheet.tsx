@@ -9,6 +9,7 @@ import {
   ChevronsUpDown,
   Copy,
   FileUp,
+  Lock,
   MessageSquareText,
   MessageSquareWarning,
   Pencil,
@@ -19,6 +20,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { RealizedItemLockInfo } from '../types/realisasi';
 import {
   BudgetItem,
   CatalogPrefs,
@@ -73,6 +75,7 @@ interface RkasWorksheetProps {
   items: BudgetItem[];
   role: UserRole;
   isLocked: boolean;
+  realizedItemLocks?: Record<string, RealizedItemLockInfo>;
   activeSumberDana: string;
   kegiatanList?: RefKegiatan[];
   customRefs?: RefRekeningBarang[];
@@ -131,6 +134,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   items,
   role,
   isLocked,
+  realizedItemLocks = {},
   activeSumberDana,
   kegiatanList = REF_KEGIATAN_LIST,
   customRefs = [],
@@ -216,6 +220,41 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
 
   const canEditAmounts = role === 'bendahara' && !isLocked;
   const canReviewRevision = role === 'kepsek';
+
+  const realizedLockedCount = useMemo(
+    () => items.filter((it) => Boolean(realizedItemLocks[it.id])).length,
+    [items, realizedItemLocks]
+  );
+
+  const formatLockedMonthsLabel = (months: number[]): string => {
+    if (months.length === 0) return '';
+    if (months.length <= 3) return months.map((m) => MONTH_SHORT[m - 1]).join(', ');
+    return `${months.length} bln`;
+  };
+
+  const formatRealizedLockTooltip = (lock?: RealizedItemLockInfo): string => {
+    if (!lock) return '';
+    const monthNames = lock.months.map((m) => MONTH_NAMES[m - 1]).join(', ');
+    const buktiText =
+      lock.noBuktis.length > 0 ? lock.noBuktis.slice(0, 3).join(', ') : `${lock.txCount} transaksi`;
+    return `Volume bulan terkunci: ${monthNames || '-'} (${buktiText} · ${formatRupiah(
+      lock.totalRealisasi
+    )}). Volume bulan yang belum terealisasi tetap bisa diubah.`;
+  };
+
+  const formatMonthLockTooltip = (
+    month: number,
+    monthLock?: { txCount: number; noBuktis: string[]; totalRealisasi: number }
+  ): string => {
+    if (!monthLock) return '';
+    const buktiText =
+      monthLock.noBuktis.length > 0
+        ? monthLock.noBuktis.slice(0, 3).join(', ')
+        : `${monthLock.txCount} transaksi`;
+    return `${MONTH_NAMES[month - 1]} terkunci karena sudah direalisasikan (${buktiText} · ${formatRupiah(
+      monthLock.totalRealisasi
+    )}). Hapus transaksi terkait untuk membuka kunci bulan ini.`;
+  };
 
   const snpOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -517,6 +556,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
     rawValue: string,
     immediate = false
   ) => {
+    if (realizedItemLocks[item.id]) return;
     const currSpec = getRowSpec(item);
     const nextSat = field === 'sat' ? rawValue.slice(0, 30) : currSpec.sat;
     const nextCost =
@@ -569,6 +609,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
     rawValue: string,
     immediate = false
   ) => {
+    if (realizedItemLocks[item.id]?.monthLocks?.[month]) return;
     const parsed = Number(rawValue);
     const nextVol = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
     const spec = getRowSpec(item);
@@ -658,11 +699,23 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
       setConfirmResetMode(null);
       setResetMenuOpen(false);
       if (mode === 'RESET_VOLUMES') {
-        setWorksheetNotice('Seluruh volume dan nominal bulanan pada kertas kerja berhasil di-reset menjadi 0.');
+        setWorksheetNotice(
+          realizedLockedCount > 0
+            ? `Volume bulan yang belum terealisasi di-reset ke 0. Volume bulan terealisasi pada ${realizedLockedCount} uraian barang tetap terkunci.`
+            : 'Seluruh volume dan nominal bulanan pada kertas kerja berhasil di-reset menjadi 0.'
+        );
       } else if (mode === 'CLEAR_ALL') {
-        setWorksheetNotice('Seluruh rincian pada kertas kerja RKAS berhasil dihapus.');
+        setWorksheetNotice(
+          realizedLockedCount > 0
+            ? `Rincian & volume yang belum terealisasi berhasil dihapus. Volume bulan terealisasi pada ${realizedLockedCount} uraian barang tetap dipertahankan.`
+            : 'Seluruh rincian pada kertas kerja RKAS berhasil dihapus.'
+        );
       } else {
-        setWorksheetNotice('Kertas kerja berhasil di-reset ke template contoh SD Negeri 2 Padasuka.');
+        setWorksheetNotice(
+          realizedLockedCount > 0
+            ? `Tidak dapat memuat ulang template karena terdapat volume bulan terealisasi pada ${realizedLockedCount} uraian barang.`
+            : 'Kertas kerja berhasil di-reset ke template contoh SD Negeri 2 Padasuka.'
+        );
       }
     } finally {
       setProcessingReset(false);
@@ -687,6 +740,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   };
 
   const openEditItemModal = (item: BudgetItem) => {
+    if (realizedItemLocks[item.id]) return;
     const srcKeg = buildKegiatanFromItem(item);
     const spec = getRowSpec(item);
     setEditSelectedKegiatan(srcKeg);
@@ -1652,32 +1706,53 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                             {formatRupiah(keg.t2)}
                                           </td>
                                           <td className={`px-2 py-1 border-l ${kegBorder}`}>
-                                            {canEditAmounts && (
-                                              <div className="flex items-center justify-center gap-1">
-                                                <button
-                                                  type="button"
-                                                  title="Edit / Pindahkan Kegiatan untuk semua rincian di kelompok ini"
-                                                  onClick={() => openEditKegiatanGroupModal(keg.items)}
-                                                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-blue-900 bg-white/90 border ${
-                                                    isKegPrioritas ? 'border-orange-300' : 'border-emerald-300/80'
-                                                  } hover:bg-white rounded transition-colors whitespace-nowrap`}
-                                                >
-                                                  <Pencil className="w-3 h-3" />
-                                                  <span>Edit</span>
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  title="Tambah Barjas atau Belanja Modal pada Kegiatan ini"
-                                                  onClick={() => openDuplicateKegiatanGroupModal(keg.items)}
-                                                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium ${
-                                                    isKegPrioritas ? 'text-orange-950 border-orange-300' : 'text-emerald-900 border-emerald-300/80'
-                                                  } bg-white/90 border hover:bg-white rounded transition-colors whitespace-nowrap`}
-                                                >
-                                                  <Plus className="w-3 h-3" />
-                                                  <span>Barjas/Modal</span>
-                                                </button>
-                                              </div>
-                                            )}
+                                            {canEditAmounts && (() => {
+                                              const lockedInKegCount = keg.items.filter((it) =>
+                                                Boolean(realizedItemLocks[it.id])
+                                              ).length;
+                                              const allLockedInKeg =
+                                                keg.items.length > 0 &&
+                                                lockedInKegCount === keg.items.length;
+                                              return (
+                                                <div className="flex items-center justify-center gap-1">
+                                                  <button
+                                                    type="button"
+                                                    disabled={allLockedInKeg}
+                                                    title={
+                                                      allLockedInKeg
+                                                        ? 'Semua rincian pada kegiatan ini sudah masuk Riwayat Transaksi dan terkunci'
+                                                        : lockedInKegCount > 0
+                                                        ? `Edit / Pindahkan Kegiatan (hanya memindahkan ${
+                                                            keg.items.length - lockedInKegCount
+                                                          } rincian yang belum terealisasi)`
+                                                        : 'Edit / Pindahkan Kegiatan untuk semua rincian di kelompok ini'
+                                                    }
+                                                    onClick={() => openEditKegiatanGroupModal(keg.items)}
+                                                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-blue-900 bg-white/90 border ${
+                                                      isKegPrioritas ? 'border-orange-300' : 'border-emerald-300/80'
+                                                    } hover:bg-white rounded transition-colors whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed`}
+                                                  >
+                                                    {allLockedInKeg ? (
+                                                      <Lock className="w-3 h-3" />
+                                                    ) : (
+                                                      <Pencil className="w-3 h-3" />
+                                                    )}
+                                                    <span>Edit</span>
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    title="Tambah Barjas atau Belanja Modal pada Kegiatan ini"
+                                                    onClick={() => openDuplicateKegiatanGroupModal(keg.items)}
+                                                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium ${
+                                                      isKegPrioritas ? 'text-orange-950 border-orange-300' : 'text-emerald-900 border-emerald-300/80'
+                                                    } bg-white/90 border hover:bg-white rounded transition-colors whitespace-nowrap`}
+                                                  >
+                                                    <Plus className="w-3 h-3" />
+                                                    <span>Barjas/Modal</span>
+                                                  </button>
+                                                </div>
+                                              );
+                                            })()}
                                           </td>
                                         </tr>
 
@@ -1716,6 +1791,15 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                 {rek.items.map((item) => {
                                                   const needsRevision =
                                                     item.status_revisi === 'perlu_revisi';
+                                                  const realizedLock = realizedItemLocks[item.id];
+                                                  const hasLockedMonths = Boolean(
+                                                    realizedLock && realizedLock.months.length > 0
+                                                  );
+                                                  const allMonthsLocked = Boolean(
+                                                    realizedLock && realizedLock.months.length >= 12
+                                                  );
+                                                  const canEditSpec = canEditAmounts && !hasLockedMonths;
+                                                  const lockTooltip = formatRealizedLockTooltip(realizedLock);
                                                   const isPrioritas =
                                                     (item.uraian_custom || '')
                                                       .toLowerCase()
@@ -1725,11 +1809,15 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                     ? 'bg-amber-50'
                                                     : isPrioritas
                                                     ? 'bg-orange-100/80'
+                                                    : allMonthsLocked
+                                                    ? 'bg-slate-50/90'
                                                     : 'bg-white';
                                                   const stickyBg = needsRevision
                                                     ? 'bg-amber-50'
                                                     : isPrioritas
                                                     ? 'bg-orange-100'
+                                                    : allMonthsLocked
+                                                    ? 'bg-slate-50'
                                                     : 'bg-white';
                                                   const spec = getRowSpec(item);
                                                   const checkedCount = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(
@@ -1776,6 +1864,17 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                           >
                                                             {item.nama_barang}
                                                           </span>
+                                                          {hasLockedMonths && realizedLock && (
+                                                            <span
+                                                              title={lockTooltip}
+                                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-semibold bg-slate-200/90 text-slate-700 border border-slate-300 rounded shrink-0"
+                                                            >
+                                                              <Lock className="w-2.5 h-2.5" />
+                                                              <span>
+                                                                Terkunci: {formatLockedMonthsLabel(realizedLock.months)}
+                                                              </span>
+                                                            </span>
+                                                          )}
                                                           {isPrioritas && (
                                                             <span className="inline-block px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide bg-orange-600 text-white rounded shrink-0">
                                                               Prioritas
@@ -1850,7 +1949,12 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                         <input
                                                           data-rkas-cell="1"
                                                           type="text"
-                                                          disabled={!canEditAmounts}
+                                                          disabled={!canEditSpec}
+                                                          title={
+                                                            hasLockedMonths
+                                                              ? 'Satuan terkunci karena ada bulan terealisasi. Volume bulan yang belum terealisasi tetap bisa diubah.'
+                                                              : undefined
+                                                          }
                                                           value={spec.sat}
                                                           placeholder="Satuan"
                                                           onKeyDown={handleCellKeyDown}
@@ -1869,7 +1973,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                               true
                                                             )
                                                           }
-                                                          className="w-full h-7 px-1 text-center text-[11px] bg-transparent rounded hover:bg-slate-100 focus:bg-blue-50 focus:outline-none focus:ring-1 focus:ring-blue-800 disabled:text-slate-500"
+                                                          className="w-full h-7 px-1 text-center text-[11px] bg-transparent rounded hover:bg-slate-100 focus:bg-blue-50 focus:outline-none focus:ring-1 focus:ring-blue-800 disabled:text-slate-500 disabled:cursor-not-allowed"
                                                         />
                                                       </td>
                                                       <td className="p-1 border-r border-slate-200">
@@ -1877,7 +1981,12 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                           data-rkas-cell="1"
                                                           type="number"
                                                           min={0}
-                                                          disabled={!canEditAmounts}
+                                                          disabled={!canEditSpec}
+                                                          title={
+                                                            hasLockedMonths
+                                                              ? 'Harga satuan terkunci karena ada bulan terealisasi. Volume bulan yang belum terealisasi tetap bisa diubah.'
+                                                              : undefined
+                                                          }
                                                           value={spec.cost || ''}
                                                           placeholder="0"
                                                           onKeyDown={handleCellKeyDown}
@@ -1896,7 +2005,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                               true
                                                             )
                                                           }
-                                                          className="w-full h-7 px-1.5 text-right font-mono-num text-[11px] bg-transparent rounded hover:bg-slate-100 focus:bg-blue-50 focus:outline-none focus:ring-1 focus:ring-blue-800 disabled:text-slate-600 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                          className="w-full h-7 px-1.5 text-right font-mono-num text-[11px] bg-transparent rounded hover:bg-slate-100 focus:bg-blue-50 focus:outline-none focus:ring-1 focus:ring-blue-800 disabled:text-slate-600 disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                                         />
                                                       </td>
                                                       <td
@@ -1927,13 +2036,20 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                               .join(' × ')})`
                                                           : '';
 
+                                                        const monthLock = realizedLock?.monthLocks?.[m];
+                                                        const isMonthLocked = Boolean(monthLock);
+                                                        const canEditMonth = canEditAmounts && !isMonthLocked;
+                                                        const monthLockTooltip = formatMonthLockTooltip(m, monthLock);
+
                                                         return (
                                                           <td
                                                             key={m}
-                                                            className={`p-1 border-r ${
+                                                            className={`p-1 border-r relative ${
                                                               isPrioritas ? 'border-orange-200' : 'border-slate-200'
                                                             } ${
-                                                              monthVol > 0
+                                                              isMonthLocked
+                                                                ? 'bg-slate-200/75'
+                                                                : monthVol > 0
                                                                 ? isPrioritas
                                                                   ? 'bg-orange-200/75'
                                                                   : m <= 6
@@ -1942,12 +2058,18 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                                 : ''
                                                             }`}
                                                           >
+                                                            {isMonthLocked && (
+                                                              <Lock
+                                                                className="w-2.5 h-2.5 text-slate-500 absolute top-1 left-1 pointer-events-none"
+                                                                aria-hidden="true"
+                                                              />
+                                                            )}
                                                             <input
                                                               data-rkas-cell="1"
                                                               type="number"
                                                               min={0}
                                                               step="any"
-                                                              disabled={!canEditAmounts}
+                                                              disabled={!canEditMonth}
                                                               value={monthVol || ''}
                                                               placeholder="0"
                                                               onKeyDown={handleCellKeyDown}
@@ -1966,16 +2088,20 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                                   true
                                                                 )
                                                               }
-                                                              aria-label={`${item.nama_barang} volume bulan ${MONTH_NAMES[m - 1]}`}
-                                                              title={`${MONTH_NAMES[m - 1]}: ${
-                                                                monthVol > 0
-                                                                  ? `${formatNumber(monthVol)}${breakdownNote} ${spec.sat} = ${formatRupiah(
-                                                                      entry?.jumlah_rp ||
-                                                                        Math.round(monthVol * monthCost)
-                                                                    )}`
-                                                                  : '0 (Tidak dianggarkan)'
-                                                              }`}
-                                                              className={`w-full h-7 px-1 text-right font-mono-num text-[11px] bg-transparent rounded hover:bg-white/80 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-800 disabled:text-slate-600 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
+                                                              aria-label={`${item.nama_barang} volume bulan ${MONTH_NAMES[m - 1]}${isMonthLocked ? ' (terkunci)' : ''}`}
+                                                              title={
+                                                                isMonthLocked
+                                                                  ? monthLockTooltip
+                                                                  : `${MONTH_NAMES[m - 1]}: ${
+                                                                      monthVol > 0
+                                                                        ? `${formatNumber(monthVol)}${breakdownNote} ${spec.sat} = ${formatRupiah(
+                                                                            entry?.jumlah_rp ||
+                                                                              Math.round(monthVol * monthCost)
+                                                                          )}`
+                                                                        : '0 (Tidak dianggarkan)'
+                                                                    }`
+                                                              }
+                                                              className={`w-full h-7 ${isMonthLocked ? 'pl-3 pr-1' : 'px-1'} text-right font-mono-num text-[11px] bg-transparent rounded hover:bg-white/80 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-800 disabled:text-slate-600 disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
                                                                 monthVol > 0
                                                                   ? 'font-semibold text-slate-900'
                                                                   : 'text-slate-400'
@@ -1995,14 +2121,16 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                         <div className="flex items-center justify-center gap-1">
                                                           {canEditAmounts && (
                                                             <>
-                                                              <button
-                                                                type="button"
-                                                                title="Edit Kegiatan & Rincian"
-                                                                onClick={() => openEditItemModal(item)}
-                                                                className="p-1.5 text-slate-700 hover:text-blue-900 hover:bg-blue-50 rounded transition-colors"
-                                                              >
-                                                                <Pencil className="w-3.5 h-3.5" />
-                                                              </button>
+                                                              {!hasLockedMonths && (
+                                                                <button
+                                                                  type="button"
+                                                                  title="Edit Kegiatan & Rincian"
+                                                                  onClick={() => openEditItemModal(item)}
+                                                                  className="p-1.5 text-slate-700 hover:text-blue-900 hover:bg-blue-50 rounded transition-colors"
+                                                                >
+                                                                  <Pencil className="w-3.5 h-3.5" />
+                                                                </button>
+                                                              )}
                                                               <button
                                                                 type="button"
                                                                 title="Duplikat / Tambah Barjas atau Modal pada Kegiatan yang Sama"
@@ -2011,16 +2139,22 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                               >
                                                                 <Copy className="w-3.5 h-3.5" />
                                                               </button>
-                                                              <button
-                                                                type="button"
-                                                                title="Distribusi Cepat ke Bulan Lain"
-                                                                onClick={() =>
-                                                                  onOpenQuickDistribute(item)
-                                                                }
-                                                                className="p-1.5 text-blue-900 hover:bg-blue-50 rounded transition-colors"
-                                                              >
-                                                                <CalendarRange className="w-3.5 h-3.5" />
-                                                              </button>
+                                                              {!allMonthsLocked && (
+                                                                <button
+                                                                  type="button"
+                                                                  title={
+                                                                    hasLockedMonths
+                                                                      ? 'Distribusi Cepat ke Bulan yang Belum Terealisasi'
+                                                                      : 'Distribusi Cepat ke Bulan Lain'
+                                                                  }
+                                                                  onClick={() =>
+                                                                    onOpenQuickDistribute(item)
+                                                                  }
+                                                                  className="p-1.5 text-blue-900 hover:bg-blue-50 rounded transition-colors"
+                                                                >
+                                                                  <CalendarRange className="w-3.5 h-3.5" />
+                                                                </button>
+                                                              )}
                                                               <button
                                                                 type="button"
                                                                 title={
@@ -2043,14 +2177,23 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                               >
                                                                 <MessageSquareText className="w-3.5 h-3.5" />
                                                               </button>
-                                                              <button
-                                                                type="button"
-                                                                title="Hapus Rincian"
-                                                                onClick={() => setDeleteConfirmItem(item)}
-                                                                className="p-1.5 text-red-700 hover:bg-red-50 rounded transition-colors"
-                                                              >
-                                                                <Trash2 className="w-3.5 h-3.5" />
-                                                              </button>
+                                                              {hasLockedMonths ? (
+                                                                <span
+                                                                  title={lockTooltip}
+                                                                  className="p-1.5 text-slate-400 cursor-not-allowed"
+                                                                >
+                                                                  <Lock className="w-3.5 h-3.5" />
+                                                                </span>
+                                                              ) : (
+                                                                <button
+                                                                  type="button"
+                                                                  title="Hapus Rincian"
+                                                                  onClick={() => setDeleteConfirmItem(item)}
+                                                                  className="p-1.5 text-red-700 hover:bg-red-50 rounded transition-colors"
+                                                                >
+                                                                  <Trash2 className="w-3.5 h-3.5" />
+                                                                </button>
+                                                              )}
                                                             </>
                                                           )}
                                                           {canReviewRevision && (
@@ -2145,11 +2288,21 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                   {confirmResetMode === 'RESET_VOLUMES' &&
-                    `Seluruh nilai volume (Vol 1, Vol 2, Vol 3) dan jumlah anggaran pada ${items.length} rincian akan dikembalikan ke 0. Daftar kegiatan dan barang/jasa tetap dipertahankan.`}
+                    `Seluruh nilai volume (Vol 1, Vol 2, Vol 3) yang belum terealisasi akan dikembalikan ke 0.${
+                      realizedLockedCount > 0
+                        ? ` Volume bulan yang sudah masuk Riwayat Transaksi pada ${realizedLockedCount} uraian barang tetap terkunci dan tidak berubah.`
+                        : ' Daftar kegiatan dan barang/jasa tetap dipertahankan.'
+                    }`}
                   {confirmResetMode === 'CLEAR_ALL' &&
-                    `Seluruh ${items.length} baris rincian anggaran pada Kertas Kerja RKAS akan dihapus permanen. Profil sekolah, pagu penerimaan, dan katalog referensi tetap aman.`}
+                    `Seluruh baris dan volume yang belum terealisasi akan dihapus permanen.${
+                      realizedLockedCount > 0
+                        ? ` Volume bulan yang sudah masuk Riwayat Transaksi pada ${realizedLockedCount} uraian barang tetap dipertahankan.`
+                        : ' Profil sekolah, pagu penerimaan, dan katalog referensi tetap aman.'
+                    }`}
                   {confirmResetMode === 'RESTORE_TEMPLATE' &&
-                    `Kertas kerja saat ini (${items.length} baris) akan digantikan dengan 7 contoh rincian anggaran BOSP Reguler SD Negeri 2 Padasuka TA 2027.`}
+                    (realizedLockedCount > 0
+                      ? `Tidak dapat memuat ulang template contoh karena terdapat volume bulan terealisasi pada ${realizedLockedCount} uraian barang. Hapus transaksi terkait terlebih dahulu jika ingin mengganti seluruh isi kertas kerja.`
+                      : `Kertas kerja saat ini (${items.length} baris) akan digantikan dengan 7 contoh rincian anggaran BOSP Reguler SD Negeri 2 Padasuka TA 2027.`)}
                 </p>
               </div>
             </div>
@@ -2165,7 +2318,10 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
               </button>
               <button
                 type="button"
-                disabled={processingReset}
+                disabled={
+                  processingReset ||
+                  (confirmResetMode === 'RESTORE_TEMPLATE' && realizedLockedCount > 0)
+                }
                 onClick={handleConfirmReset}
                 className={`px-4 py-2 text-xs font-medium text-white rounded-lg disabled:opacity-50 ${
                   confirmResetMode === 'RESTORE_TEMPLATE'
@@ -2775,6 +2931,24 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
             </div>
 
             <div className="p-6 space-y-4 overflow-y-auto">
+              {realizedItemLocks[noteModalItem.id] && (
+                <div className="flex items-start gap-2.5 p-3 rounded-lg bg-slate-100 border border-slate-300 text-xs text-slate-700">
+                  <Lock className="w-4 h-4 text-slate-600 shrink-0 mt-0.5" />
+                  <span>
+                    Volume bulan{' '}
+                    <strong>
+                      {realizedItemLocks[noteModalItem.id].months
+                        .map((m) => MONTH_NAMES[m - 1])
+                        .join(', ')}
+                    </strong>{' '}
+                    sudah masuk Riwayat Transaksi (
+                    {realizedItemLocks[noteModalItem.id].noBuktis.join(', ')} ·{' '}
+                    {formatRupiah(realizedItemLocks[noteModalItem.id].totalRealisasi)}) dan terkunci
+                    otomatis. Catatan dan volume bulan lainnya tetap dapat diubah.
+                  </span>
+                </div>
+              )}
+
               {/* Catatan Bendahara (uraian_custom) */}
               <div>
                 <label className="block text-xs font-semibold text-slate-800 mb-1">
