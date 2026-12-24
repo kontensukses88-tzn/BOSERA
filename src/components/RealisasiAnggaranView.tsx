@@ -1413,7 +1413,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       </div>
 
       {/* Main Sub-Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#009bfe] text-[#cc5e5e] rounded-lg w-fit">
         {([
           { id: 'MONTHLY', label: '1. Rincian Belanja Bulanan', icon: ClipboardList },
           {
@@ -1440,7 +1440,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-white hover:bg-white/15'
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -2432,10 +2432,10 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowSiSettings(true)}
-                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-black bg-[#ffcf7e] border border-[#ffcf7e] rounded-md hover:brightness-95"
               >
-                <Settings className="w-3.5 h-3.5" />
-                <span>Pengaturan Standing Instruction</span>
+                <Settings className="w-3.5 h-3.5 text-black" />
+                <span className="text-black">Pengaturan Standing Instruction</span>
               </button>
             </div>
             {siGroups.size > 0 && (
