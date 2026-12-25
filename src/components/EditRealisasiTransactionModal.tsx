@@ -1,15 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  ClipboardList,
-  FileSpreadsheet,
-  Loader2,
-  RotateCcw,
-  Save,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { RotateCcw, Save, Trash2, X } from 'lucide-react';
 import {
   HonorRecipientEntry,
   MetodePembayaran,
@@ -18,13 +8,11 @@ import {
   RealisasiTransaction,
   RealisasiTransactionItem,
   RealisasiVendor,
-  StandingInstructionSettings,
   getTxMetodePembayaran,
 } from '../types/realisasi';
-import { HonorEntry, SchoolProfile } from '../types/rkas';
+import { HonorEntry } from '../types/rkas';
 import { MONTH_NAMES, MONTH_SHORT, formatRupiah } from '../utils/rkasMath';
 import { makeCategoryBadgeClass } from '../utils/realisasiCalc';
-import { exportRencanaTransaksiToExcel } from '../utils/exportExcel';
 import { HonorRecipientsEditor } from './HonorRecipientsEditor';
 
 interface EditRealisasiTransactionModalProps {
@@ -36,8 +24,6 @@ interface EditRealisasiTransactionModalProps {
   tahunAnggaran?: number;
   saldoTunai?: number;
   saldoNonTunai?: number;
-  school?: SchoolProfile;
-  siSettings?: StandingInstructionSettings;
   onSave: (updated: RealisasiTransaction) => void;
   onClose: () => void;
 }
@@ -53,8 +39,6 @@ export const EditRealisasiTransactionModal: React.FC<
   tahunAnggaran = 2027,
   saldoTunai,
   saldoNonTunai,
-  school,
-  siSettings,
   onSave,
   onClose,
 }) => {
@@ -99,8 +83,6 @@ export const EditRealisasiTransactionModal: React.FC<
     (transaction.honorRecipients || []).map((r) => ({ ...r }))
   );
   const [error, setError] = useState('');
-  const [showPlanList, setShowPlanList] = useState<boolean>(true);
-  const [exportingExcel, setExportingExcel] = useState<boolean>(false);
 
   const allJenis = useMemo(
     () => Array.from(new Set([transaction.jenisTransaksi, ...jenisOptions])),
@@ -159,16 +141,10 @@ export const EditRealisasiTransactionModal: React.FC<
     }
   }, [isSiplah, nomorPo, siplahVendorNama, activeVendorName]);
 
-  const totalRencana = useMemo(
-    () => items.reduce((a, b) => a + (Number(b.jumlahRencana) || 0), 0),
-    [items]
-  );
   const totalBruto = useMemo(
     () => items.reduce((a, b) => a + (Number(b.jumlahRealisasi) || 0), 0),
     [items]
   );
-  const totalSelisih = totalRencana - totalBruto;
-  const persenSerapan = totalRencana > 0 ? (totalBruto / totalRencana) * 100 : 0;
   const totalPph = isHonorMode && honorRecipients.length > 0
     ? honorRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.pph) || 0)), 0)
     : Math.max(0, Math.round(Number(pph) || 0));
@@ -176,47 +152,6 @@ export const EditRealisasiTransactionModal: React.FC<
     ? honorRecipients.reduce((a, b) => a + Math.max(0, Math.round(Number(b.ppn) || 0)), 0)
     : Math.max(0, Math.round(Number(ppn) || 0));
   const totalNetto = Math.max(0, totalBruto - totalPph - totalPpn);
-
-  const validHonorRecipientsPreview = useMemo(
-    () =>
-      isHonorMode
-        ? honorRecipients.filter((r) => r.nama.trim() && (Number(r.jumlahBruto) || 0) > 0)
-        : [],
-    [isHonorMode, honorRecipients]
-  );
-
-  const handleExportPlanExcel = async () => {
-    setExportingExcel(true);
-    try {
-      const displayVendor = isHonorMode
-        ? `Daftar Penerima Honor (${validHonorRecipientsPreview.length} orang)`
-        : activeVendorName || transaction.vendorNama || '-';
-      await exportRencanaTransaksiToExcel({
-        noBukti: noBukti.trim() || transaction.noBukti,
-        tanggal: tanggal || transaction.tanggal,
-        bulan: bulan || transaction.bulan,
-        jenisTransaksi: jenisTransaksi.trim() || transaction.jenisTransaksi,
-        metodePembayaran,
-        vendorNama: displayVendor,
-        namaBank: isHonorMode ? '' : namaBank.trim(),
-        noRekeningPenerima: isHonorMode ? '' : noRekeningPenerima.trim(),
-        nomorPo: isSiplah ? nomorPo.trim() : undefined,
-        siplahVendorNama: isSiplah ? siplahVendorNama.trim() : undefined,
-        keterangan: keterangan.trim(),
-        siKeterangan: siKeterangan.trim(),
-        pph: totalPph,
-        ppn: totalPpn,
-        isHonorMode,
-        honorRecipients: isHonorMode ? validHonorRecipientsPreview : undefined,
-        items,
-        school,
-        siSettings,
-        tahunAnggaran,
-      });
-    } finally {
-      setExportingExcel(false);
-    }
-  };
 
   const updateItem = (
     key: string,
@@ -348,7 +283,7 @@ export const EditRealisasiTransactionModal: React.FC<
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 no-print">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 bg-slate-50/70">
           <div>
@@ -804,291 +739,6 @@ export const EditRealisasiTransactionModal: React.FC<
                 </tbody>
               </table>
             </div>
-          </div>
-
-          {/* Daftar Rencana Transaksi + Export Excel */}
-          <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
-            <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-md bg-blue-900/10 text-blue-900 flex items-center justify-center shrink-0">
-                  <ClipboardList className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h4 className="font-semibold text-slate-900 leading-tight">
-                    Daftar Rencana Transaksi ({items.length} baris)
-                  </h4>
-                  <p className="text-[11px] text-slate-500 leading-tight">
-                    Ringkasan rencana vs realisasi transaksi siap ekspor ke format Excel (.xlsx) rapi
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleExportPlanExcel}
-                  disabled={exportingExcel || items.length === 0}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 text-[11px] font-semibold text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  {exportingExcel ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                  )}
-                  <span>{exportingExcel ? 'Menyiapkan...' : 'Export Excel (.xlsx)'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowPlanList((prev) => !prev)}
-                  aria-expanded={showPlanList}
-                  className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors"
-                >
-                  {showPlanList ? (
-                    <>
-                      <ChevronUp className="w-3.5 h-3.5" />
-                      <span>Sembunyikan</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className="w-3.5 h-3.5" />
-                      <span>Tampilkan</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {showPlanList && (
-              <div className="p-3 space-y-3">
-                {/* Summary Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div className="px-3 py-2 rounded-md border border-slate-200 bg-slate-50/70">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                      Total Rencana
-                    </div>
-                    <div className="text-xs font-bold font-mono-num text-slate-900 mt-0.5">
-                      {formatRupiah(totalRencana)}
-                    </div>
-                  </div>
-                  <div className="px-3 py-2 rounded-md border border-blue-200 bg-blue-50/50">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-blue-700">
-                      Realisasi (Bruto)
-                    </div>
-                    <div className="text-xs font-bold font-mono-num text-blue-950 mt-0.5">
-                      {formatRupiah(totalBruto)}
-                    </div>
-                  </div>
-                  <div className="px-3 py-2 rounded-md border border-amber-200 bg-amber-50/50">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-800">
-                      Selisih (Rencana - Real)
-                    </div>
-                    <div
-                      className={`text-xs font-bold font-mono-num mt-0.5 ${
-                        totalSelisih < 0 ? 'text-red-700' : 'text-slate-900'
-                      }`}
-                    >
-                      {formatRupiah(totalSelisih)}
-                    </div>
-                  </div>
-                  <div className="px-3 py-2 rounded-md border border-emerald-200 bg-emerald-50/50">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
-                      Netto SI · Serapan
-                    </div>
-                    <div className="text-xs font-bold font-mono-num text-emerald-950 mt-0.5 flex items-baseline justify-between gap-1">
-                      <span>{formatRupiah(totalNetto)}</span>
-                      <span className="text-[10px] font-semibold text-emerald-700">
-                        {persenSerapan.toFixed(1)}%
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Structured Plan Table */}
-                <div className="border border-slate-200 rounded-md overflow-x-auto">
-                  <table className="w-full text-[11px]">
-                    <thead className="bg-slate-800 text-white">
-                      <tr>
-                        <th className="px-2 py-2 text-center font-semibold w-8">No</th>
-                        <th className="px-2 py-2 text-center font-semibold w-12">Bln</th>
-                        <th className="px-2.5 py-2 text-left font-semibold min-w-[160px]">
-                          Kode / Kegiatan
-                        </th>
-                        <th className="px-2.5 py-2 text-left font-semibold min-w-[190px]">
-                          Uraian Barang / Jasa
-                        </th>
-                        <th className="px-2 py-2 text-center font-semibold whitespace-nowrap">
-                          Vol / Sat
-                        </th>
-                        <th className="px-2 py-2 text-left font-semibold whitespace-nowrap">
-                          Kategori
-                        </th>
-                        <th className="px-2.5 py-2 text-right font-semibold whitespace-nowrap">
-                          Rencana (Rp)
-                        </th>
-                        <th className="px-2.5 py-2 text-right font-semibold whitespace-nowrap">
-                          Realisasi (Rp)
-                        </th>
-                        <th className="px-2.5 py-2 text-right font-semibold whitespace-nowrap">
-                          Selisih (Rp)
-                        </th>
-                        <th className="px-2 py-2 text-center font-semibold w-20">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {items.map((it, idx) => {
-                        const rencana = Number(it.jumlahRencana) || 0;
-                        const real = Number(it.jumlahRealisasi) || 0;
-                        const selisih = rencana - real;
-                        const status =
-                          real === 0
-                            ? { label: 'Belum', cls: 'bg-slate-100 text-slate-600 border-slate-200' }
-                            : real === rencana
-                            ? { label: 'Sesuai', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
-                            : real < rencana
-                            ? { label: 'Sebagian', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
-                            : { label: 'Melebihi', cls: 'bg-red-50 text-red-700 border-red-200' };
-                        return (
-                          <tr
-                            key={`plan-${it.key}`}
-                            className={idx % 2 === 1 ? 'bg-slate-50/60' : 'bg-white'}
-                          >
-                            <td className="px-2 py-1.5 text-center font-mono-num text-slate-500 align-top">
-                              {idx + 1}
-                            </td>
-                            <td className="px-2 py-1.5 text-center font-medium text-slate-700 whitespace-nowrap align-top">
-                              {MONTH_SHORT[(it.bulan || 1) - 1] || '-'}
-                            </td>
-                            <td className="px-2.5 py-1.5 align-top">
-                              <div className="font-mono-num text-[10px] text-blue-900 leading-snug">
-                                {it.kodeAnggaran || it.kodeRekening}
-                              </div>
-                              <div className="text-[10.5px] text-slate-600 leading-snug">
-                                {it.uraianKegiatan || '-'}
-                              </div>
-                            </td>
-                            <td className="px-2.5 py-1.5 align-top">
-                              <div className="font-medium text-slate-900 leading-snug">
-                                {it.namaBarang}
-                              </div>
-                              {it.uraianCustom && (
-                                <div className="text-[10px] text-slate-500 leading-snug">
-                                  {it.uraianCustom}
-                                </div>
-                              )}
-                            </td>
-                            <td className="px-2 py-1.5 text-center whitespace-nowrap text-slate-700 align-top">
-                              {it.volRencana > 0
-                                ? `${it.volRencana.toLocaleString('id-ID')} ${it.sat || ''}`.trim()
-                                : it.sat || '-'}
-                            </td>
-                            <td className="px-2 py-1.5 text-slate-700 whitespace-nowrap align-top">
-                              {it.kategori}
-                            </td>
-                            <td className="px-2.5 py-1.5 text-right font-mono-num text-slate-700 whitespace-nowrap align-top">
-                              {formatRupiah(rencana)}
-                            </td>
-                            <td className="px-2.5 py-1.5 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap align-top">
-                              {formatRupiah(real)}
-                            </td>
-                            <td
-                              className={`px-2.5 py-1.5 text-right font-mono-num whitespace-nowrap align-top ${
-                                selisih < 0 ? 'text-red-700 font-semibold' : 'text-slate-600'
-                              }`}
-                            >
-                              {formatRupiah(selisih)}
-                            </td>
-                            <td className="px-2 py-1.5 text-center align-top">
-                              <span
-                                className={`inline-block px-2 py-0.5 text-[10px] font-semibold rounded border ${status.cls}`}
-                              >
-                                {status.label}
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-semibold text-slate-900">
-                      <tr>
-                        <td colSpan={6} className="px-2.5 py-2 text-right uppercase text-[10.5px]">
-                          Total Rencana Transaksi ({items.length} item)
-                        </td>
-                        <td className="px-2.5 py-2 text-right font-mono-num whitespace-nowrap">
-                          {formatRupiah(totalRencana)}
-                        </td>
-                        <td className="px-2.5 py-2 text-right font-mono-num whitespace-nowrap">
-                          {formatRupiah(totalBruto)}
-                        </td>
-                        <td
-                          className={`px-2.5 py-2 text-right font-mono-num whitespace-nowrap ${
-                            totalSelisih < 0 ? 'text-red-700' : 'text-slate-900'
-                          }`}
-                        >
-                          {formatRupiah(totalSelisih)}
-                        </td>
-                        <td className="px-2 py-2 text-center font-mono-num text-[10.5px] text-blue-900">
-                          {persenSerapan.toFixed(1)}%
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-
-                {/* Optional Honor Recipients preview */}
-                {isHonorMode && validHonorRecipientsPreview.length > 0 && (
-                  <div className="border border-indigo-200 rounded-md overflow-hidden">
-                    <div className="px-3 py-1.5 bg-indigo-50 border-b border-indigo-200 text-[11px] font-semibold text-indigo-950">
-                      Daftar Penerima Honor ({validHonorRecipientsPreview.length} orang — ikut diekspor di Sheet ke-2 Excel)
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-[11px]">
-                        <thead className="bg-indigo-100/60 text-indigo-950">
-                          <tr>
-                            <th className="px-2 py-1.5 text-center w-8">No</th>
-                            <th className="px-2.5 py-1.5 text-left">Nama Penerima</th>
-                            <th className="px-2.5 py-1.5 text-left">Jabatan</th>
-                            <th className="px-2.5 py-1.5 text-left">Bank / Rekening</th>
-                            <th className="px-2.5 py-1.5 text-right">Bruto</th>
-                            <th className="px-2.5 py-1.5 text-right">PPh/PPN</th>
-                            <th className="px-2.5 py-1.5 text-right">Netto</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 bg-white">
-                          {validHonorRecipientsPreview.map((rec, i) => {
-                            const b = Math.max(0, Math.round(Number(rec.jumlahBruto) || 0));
-                            const p =
-                              Math.max(0, Math.round(Number(rec.pph) || 0)) +
-                              Math.max(0, Math.round(Number(rec.ppn) || 0));
-                            return (
-                              <tr key={rec.id || i}>
-                                <td className="px-2 py-1.5 text-center font-mono-num text-slate-500">
-                                  {i + 1}
-                                </td>
-                                <td className="px-2.5 py-1.5 font-medium text-slate-900">
-                                  {rec.nama}
-                                </td>
-                                <td className="px-2.5 py-1.5 text-slate-600">{rec.jabatan || '-'}</td>
-                                <td className="px-2.5 py-1.5 font-mono-num text-[10.5px] text-slate-600">
-                                  {[rec.namaBank, rec.noRekening].filter(Boolean).join(' · ') || '-'}
-                                </td>
-                                <td className="px-2.5 py-1.5 text-right font-mono-num">
-                                  {formatRupiah(b)}
-                                </td>
-                                <td className="px-2.5 py-1.5 text-right font-mono-num text-slate-600">
-                                  {formatRupiah(p)}
-                                </td>
-                                <td className="px-2.5 py-1.5 text-right font-mono-num font-semibold text-emerald-800">
-                                  {formatRupiah(Math.max(0, b - p))}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
 

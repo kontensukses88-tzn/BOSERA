@@ -75,6 +75,7 @@ import { StandingInstructionModal } from './StandingInstructionModal';
 import { StandingInstructionSettingsModal } from './StandingInstructionSettingsModal';
 import { PenerimaanDanaTab } from './PenerimaanDanaTab';
 import { EditRealisasiTransactionModal } from './EditRealisasiTransactionModal';
+import { DaftarRencanaTransaksiModal } from './DaftarRencanaTransaksiModal';
 import { RealisasiRecapCharts } from './RealisasiRecapCharts';
 import { RealisasiKategoriListCard } from './RealisasiKategoriListCard';
 import { HonorRecipientsEditor } from './HonorRecipientsEditor';
@@ -188,6 +189,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const [showPerencanaanEditor, setShowPerencanaanEditor] = useState<boolean>(false);
   const [showBuktiEditor, setShowBuktiEditor] = useState<boolean>(false);
   const [editingTx, setEditingTx] = useState<RealisasiTransaction | null>(null);
+  const [viewingPlanTx, setViewingPlanTx] = useState<RealisasiTransaction | null>(null);
   const [viewingSiNoBukti, setViewingSiNoBukti] = useState<string | null>(null);
   const [siSearch, setSiSearch] = useState<string>('');
   const [siMonthFilter, setSiMonthFilter] = useState<number>(0); // 0 = Semua
@@ -1006,6 +1008,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     }));
     if (viewingTx?.id === txId) setViewingTx(null);
     if (editingTx?.id === txId) setEditingTx(null);
+    if (viewingPlanTx?.id === txId) setViewingPlanTx(null);
     showNotice(`Transaksi "${target?.noBukti || ''}" dihapus. Saldo RKAS dipulihkan.`);
   };
 
@@ -1015,6 +1018,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       transactions: prev.transactions.map((t) => (t.id === updated.id ? updated : t)),
     }));
     if (viewingTx?.id === updated.id) setViewingTx(updated);
+    if (viewingPlanTx?.id === updated.id) setViewingPlanTx(updated);
     setEditingTx(null);
     showNotice(
       `Transaksi "${updated.noBukti}" (${formatRupiah(updated.totalRealisasi)}) berhasil diperbarui.`
@@ -2958,7 +2962,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                     <th className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
                       Total (Rp)
                     </th>
-                    <th className="px-3 py-2.5 text-center font-semibold w-[164px]">Aksi</th>
+                    <th className="px-3 py-2.5 text-center font-semibold w-[196px]">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -3041,6 +3045,14 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                             >
                               <FileText className="w-3 h-3" />
                               <span>SI</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setViewingPlanTx(tx)}
+                              title="Daftar Rencana Transaksi & Export Excel"
+                              className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded"
+                            >
+                              <ClipboardList className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
@@ -3504,10 +3516,19 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
           tahunAnggaran={school.tahun_anggaran}
           saldoTunai={kasSaldo.saldoTunai}
           saldoNonTunai={kasSaldo.saldoNonTunai}
-          school={school}
-          siSettings={effectiveSiSettings}
           onSave={handleSaveEditedTransaction}
           onClose={() => setEditingTx(null)}
+        />
+      )}
+
+      {/* Daftar Rencana Transaksi & Export Excel Modal */}
+      {viewingPlanTx && (
+        <DaftarRencanaTransaksiModal
+          transaction={viewingPlanTx}
+          school={school}
+          siSettings={effectiveSiSettings}
+          tahunAnggaran={school.tahun_anggaran}
+          onClose={() => setViewingPlanTx(null)}
         />
       )}
 
