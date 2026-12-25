@@ -3504,6 +3504,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
           tahunAnggaran={school.tahun_anggaran}
           saldoTunai={kasSaldo.saldoTunai}
           saldoNonTunai={kasSaldo.saldoNonTunai}
+          school={school}
+          siSettings={effectiveSiSettings}
           onSave={handleSaveEditedTransaction}
           onClose={() => setEditingTx(null)}
         />
