@@ -21,6 +21,263 @@ interface DokumenPerencanaanSheetProps {
   onResetOverride: () => void;
 }
 
+export interface DokumenPerencanaanPrintBodyProps {
+  transaction: RealisasiTransaction;
+  school: SchoolProfile;
+  vendor?: RealisasiVendor;
+  settings: StandingInstructionSettings;
+  override?: DokumenPerencanaanOverride;
+  asDocSheet?: boolean;
+}
+
+export function resolveDokumenPerencanaanFields(
+  transaction: RealisasiTransaction,
+  school: SchoolProfile,
+  vendor: RealisasiVendor | undefined,
+  settings: StandingInstructionSettings,
+  override: DokumenPerencanaanOverride | undefined
+) {
+  const rawSchoolName = (settings.namaSekolah || school.nama_sekolah || '').trim();
+  const rawKec = (settings.kecamatan || school.kecamatan || '').trim();
+  const hasKecInName = rawKec && rawSchoolName.toLowerCase().includes(rawKec.toLowerCase());
+  const namaSatuanPendidikanDefault = (
+    hasKecInName || !rawKec ? rawSchoolName : `${rawSchoolName} Kecamatan ${rawKec}`
+  ).toUpperCase();
+
+  const alamatSatuanPendidikanDefault = (settings.alamatSekolah || '').trim();
+
+  const uniqueCats = Array.from(
+    new Set(transaction.items.map((it) => (it.kategori || '').trim()).filter(Boolean))
+  );
+  const kategoriBarangJasaDefault =
+    uniqueCats.length > 0 ? uniqueCats.join(', ').toUpperCase() : '-';
+
+  const specFromItems = transaction.items
+    .map((it) => {
+      const label = (it.uraianCustom || it.namaBarang || '').trim();
+      if (!label) return '';
+      if (it.volRencana > 0 && it.sat) {
+        const cleanSat = it.sat.trim().toLowerCase().replace(/\s+/g, '');
+        return `${label} @${it.volRencana}${cleanSat}`;
+      }
+      return label;
+    })
+    .filter(Boolean)
+    .join(', ');
+
+  const spesifikasiDefault = (transaction.keterangan || '').trim() || specFromItems || '-';
+
+  const tahun =
+    (transaction.tanggal || '').slice(0, 4) ||
+    String(school.tahun_anggaran || new Date().getFullYear());
+  const uniqueSources = Array.from(
+    new Set(transaction.items.map((it) => (it.sumberDana || '').trim()).filter(Boolean))
+  );
+  const sourceLabel =
+    uniqueSources.length > 0
+      ? `${uniqueSources.join(' / ')} ${tahun}`
+      : (settings.sumberDanaLabel || `BOSP REGULER ${tahun}`).trim();
+  const alokasiAnggaranDefault = sourceLabel.toUpperCase();
+
+  const identitasPenyediaDefault = (vendor?.nama || transaction.vendorNama || '-')
+    .trim()
+    .toUpperCase();
+  const npwpPenyediaDefault = (vendor?.npwp || '-').trim() || '-';
+  const kotaDefault = (settings.kotaSurat || settings.kecamatan || school.kecamatan || '').trim();
+
+  return {
+    noPesanan: override?.noPesanan ?? (transaction.nomorPo || transaction.noBukti || '-').trim(),
+    namaSatuanPendidikan: override?.namaSatuanPendidikan ?? namaSatuanPendidikanDefault,
+    alamatSatuanPendidikan:
+      override?.alamatSatuanPendidikan ?? (alamatSatuanPendidikanDefault || '-'),
+    kategoriBarangJasa: override?.kategoriBarangJasa ?? kategoriBarangJasaDefault,
+    spesifikasi: override?.spesifikasi ?? spesifikasiDefault,
+    waktuSerahTerima:
+      override?.waktuSerahTerima ?? (transaction.tanggal || new Date().toISOString().slice(0, 10)),
+    lokasiSerahTerima: override?.lokasiSerahTerima ?? (alamatSatuanPendidikanDefault || '-'),
+    alokasiAnggaran: override?.alokasiAnggaran ?? alokasiAnggaranDefault,
+    identitasPenyedia: override?.identitasPenyedia ?? identitasPenyediaDefault,
+    npwpPenyedia: override?.npwpPenyedia ?? npwpPenyediaDefault,
+    kota: override?.kota ?? kotaDefault,
+    jabatanPenandatangan: override?.jabatanPenandatangan ?? 'Pelaksana',
+    pelaksanaNama:
+      override?.pelaksanaNama ?? (settings.bendaharaNama || school.nama_bendahara || '').trim(),
+    pelaksanaNip:
+      override?.pelaksanaNip ?? (settings.bendaharaNip || school.nip_bendahara || '').trim(),
+  };
+}
+
+export const DokumenPerencanaanPrintBody: React.FC<DokumenPerencanaanPrintBodyProps> = ({
+  transaction,
+  school,
+  vendor,
+  settings,
+  override,
+  asDocSheet = false,
+}) => {
+  const fields = useMemo(
+    () => resolveDokumenPerencanaanFields(transaction, school, vendor, settings, override),
+    [transaction, school, vendor, settings, override]
+  );
+
+  const formattedTanggal = formatTanggalIndo(fields.waktuSerahTerima);
+  const formattedNominal = `Rp ${formatAngkaId(transaction.totalRealisasi)},00`;
+
+  const body = (
+    <>
+      {/* Top-right No Pesanan */}
+      <div className="text-right text-xs font-bold mb-6">
+        No Pesanan : {fields.noPesanan}
+      </div>
+
+      {/* Title */}
+      <h2 className="text-center text-lg font-extrabold tracking-wide uppercase mb-7">
+        DOKUMEN PERENCANAAN
+      </h2>
+
+      {/* School & Category Metadata */}
+      <table className="w-full text-[13px] mb-5 border-collapse">
+        <tbody>
+          <tr>
+            <td className="font-bold align-top py-1 pr-2 w-[215px] whitespace-nowrap">
+              Nama Satuan Pendidikan
+            </td>
+            <td className="align-top py-1 pr-1.5 w-[10px]">:</td>
+            <td className="font-bold uppercase align-top py-1">
+              {fields.namaSatuanPendidikan}
+            </td>
+          </tr>
+          <tr>
+            <td className="font-bold align-top py-1 pr-2 whitespace-nowrap">
+              Alamat Satuan Pendidikan
+            </td>
+            <td className="align-top py-1 pr-1.5">:</td>
+            <td className="align-top py-1">
+              {fields.alamatSatuanPendidikan}
+            </td>
+          </tr>
+          <tr>
+            <td className="font-bold align-top py-2.5 pr-2 whitespace-nowrap">
+              Kategori Barang/Jasa
+            </td>
+            <td className="align-top py-2.5 pr-1.5">:</td>
+            <td className="align-top py-2.5 uppercase">
+              (*) {fields.kategoriBarangJasa}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Main Planning Table */}
+      <table className="w-full border-collapse border border-black text-[13px]">
+        <thead>
+          <tr>
+            <th className="border border-black px-2 py-2.5 text-center font-bold w-[46px]">
+              No
+            </th>
+            <th className="border border-black px-3 py-2.5 text-center font-bold w-[240px]">
+              Jenis
+            </th>
+            <th className="border border-black px-3 py-2.5 text-center font-bold">
+              Keterangan
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="border border-black px-2 py-2.5 text-center align-top">1</td>
+            <td className="border border-black px-3 py-2.5 font-bold align-top">
+              Jumlah barang/jasa
+            </td>
+            <td className="border border-black px-3 py-2.5 font-bold align-top font-mono-num">
+              {formattedNominal}
+            </td>
+          </tr>
+          <tr>
+            <td className="border border-black px-2 py-2.5 text-center align-top">2</td>
+            <td className="border border-black px-3 py-2.5 font-bold align-top">
+              Spesifikasi/ruang lingkup barang/jasa
+            </td>
+            <td className="border border-black px-3 py-2.5 font-bold align-top whitespace-pre-line break-words">
+              {fields.spesifikasi}
+            </td>
+          </tr>
+          <tr>
+            <td className="border border-black px-2 py-2.5 text-center align-top">3</td>
+            <td className="border border-black px-3 py-2.5 font-bold align-top">
+              Waktu serah terima
+            </td>
+            <td className="border border-black px-3 py-2.5 align-top">
+              {formattedTanggal}
+            </td>
+          </tr>
+          <tr>
+            <td className="border border-black px-2 py-2.5 text-center align-top">4</td>
+            <td className="border border-black px-3 py-2.5 font-bold align-top">
+              Lokasi serah terima
+            </td>
+            <td className="border border-black px-3 py-2.5 align-top">
+              {fields.lokasiSerahTerima}
+            </td>
+          </tr>
+          <tr>
+            <td className="border border-black px-2 py-2.5 text-center align-top">5</td>
+            <td className="border border-black px-3 py-2.5 font-bold align-top">
+              Alokasi anggaran
+            </td>
+            <td className="border border-black px-3 py-2.5 font-bold uppercase align-top">
+              {fields.alokasiAnggaran}
+            </td>
+          </tr>
+          <tr>
+            <td className="border border-black px-2 py-2.5 text-center align-top">6</td>
+            <td className="border border-black px-3 py-2.5 font-bold align-top">
+              Persyaratan Penyedia
+            </td>
+            <td className="border border-black px-3 py-2.5 align-top leading-relaxed">
+              <div>Perorangan/Badan Usaha Memenuhi syarat sebagai berikut :</div>
+              <div className="font-bold mt-1">
+                a. Identitas Penyedia : {fields.identitasPenyedia}
+              </div>
+              <div className="font-bold mt-0.5">
+                b. NPWP : {fields.npwpPenyedia}
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Signature Block */}
+      <div className="flex justify-end mt-12 print-break-inside-avoid">
+        <div className="w-[260px] text-center text-[13px]">
+          <div>
+            {fields.kota ? `${fields.kota}, ` : ''}
+            {formattedTanggal}
+          </div>
+          <div className="font-bold mt-1">{fields.jabatanPenandatangan || 'Pelaksana'}</div>
+          <div className="h-20" />
+          <div className="font-bold uppercase">{fields.pelaksanaNama || '-'}</div>
+          <div>NIP. {fields.pelaksanaNip || '-'}</div>
+        </div>
+      </div>
+    </>
+  );
+
+  if (asDocSheet) {
+    return (
+      <section className="doc-sheet doc-sheet-portrait bg-white text-black font-sans text-[12px] leading-relaxed">
+        {body}
+      </section>
+    );
+  }
+
+  return (
+    <div className="bg-white text-black px-2 sm:px-6 py-4 text-[13px] leading-relaxed print:px-4 print:py-2">
+      {body}
+    </div>
+  );
+};
+
 export const DokumenPerencanaanSheet: React.FC<DokumenPerencanaanSheetProps> = ({
   transaction,
   school,
@@ -111,8 +368,6 @@ export const DokumenPerencanaanSheet: React.FC<DokumenPerencanaanSheetProps> = (
   const pelaksanaNama = override?.pelaksanaNama ?? defaults.pelaksanaNama;
   const pelaksanaNip = override?.pelaksanaNip ?? defaults.pelaksanaNip;
 
-  const formattedTanggal = formatTanggalIndo(waktuSerahTerima);
-  const formattedNominal = `Rp ${formatAngkaId(transaction.totalRealisasi)},00`;
   const hasOverride = Boolean(override && Object.keys(override).length > 0);
 
   const patch = (next: Partial<DokumenPerencanaanOverride>) => {
@@ -339,143 +594,13 @@ export const DokumenPerencanaanSheet: React.FC<DokumenPerencanaanSheetProps> = (
       )}
 
       {/* Printable Document Sheet matching formal reference */}
-      <div className="bg-white text-black px-2 sm:px-6 py-4 text-[13px] leading-relaxed print:px-4 print:py-2">
-        {/* Top-right No Pesanan */}
-        <div className="text-right text-xs font-bold mb-6">
-          No Pesanan : {noPesanan}
-        </div>
-
-        {/* Title */}
-        <h2 className="text-center text-lg font-extrabold tracking-wide uppercase mb-7">
-          DOKUMEN PERENCANAAN
-        </h2>
-
-        {/* School & Category Metadata */}
-        <table className="w-full text-[13px] mb-5 border-collapse">
-          <tbody>
-            <tr>
-              <td className="font-bold align-top py-1 pr-2 w-[215px] whitespace-nowrap">
-                Nama Satuan Pendidikan
-              </td>
-              <td className="align-top py-1 pr-1.5 w-[10px]">:</td>
-              <td className="font-bold uppercase align-top py-1">
-                {namaSatuanPendidikan}
-              </td>
-            </tr>
-            <tr>
-              <td className="font-bold align-top py-1 pr-2 whitespace-nowrap">
-                Alamat Satuan Pendidikan
-              </td>
-              <td className="align-top py-1 pr-1.5">:</td>
-              <td className="align-top py-1">
-                {alamatSatuanPendidikan}
-              </td>
-            </tr>
-            <tr>
-              <td className="font-bold align-top py-2.5 pr-2 whitespace-nowrap">
-                Kategori Barang/Jasa
-              </td>
-              <td className="align-top py-2.5 pr-1.5">:</td>
-              <td className="align-top py-2.5 uppercase">
-                (*) {kategoriBarangJasa}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        {/* Main Planning Table */}
-        <table className="w-full border-collapse border border-black text-[13px]">
-          <thead>
-            <tr>
-              <th className="border border-black px-2 py-2.5 text-center font-bold w-[46px]">
-                No
-              </th>
-              <th className="border border-black px-3 py-2.5 text-center font-bold w-[240px]">
-                Jenis
-              </th>
-              <th className="border border-black px-3 py-2.5 text-center font-bold">
-                Keterangan
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td className="border border-black px-2 py-2.5 text-center align-top">1</td>
-              <td className="border border-black px-3 py-2.5 font-bold align-top">
-                Jumlah barang/jasa
-              </td>
-              <td className="border border-black px-3 py-2.5 font-bold align-top font-mono-num">
-                {formattedNominal}
-              </td>
-            </tr>
-            <tr>
-              <td className="border border-black px-2 py-2.5 text-center align-top">2</td>
-              <td className="border border-black px-3 py-2.5 font-bold align-top">
-                Spesifikasi/ruang lingkup barang/jasa
-              </td>
-              <td className="border border-black px-3 py-2.5 font-bold align-top whitespace-pre-line">
-                {spesifikasi}
-              </td>
-            </tr>
-            <tr>
-              <td className="border border-black px-2 py-2.5 text-center align-top">3</td>
-              <td className="border border-black px-3 py-2.5 font-bold align-top">
-                Waktu serah terima
-              </td>
-              <td className="border border-black px-3 py-2.5 align-top">
-                {formattedTanggal}
-              </td>
-            </tr>
-            <tr>
-              <td className="border border-black px-2 py-2.5 text-center align-top">4</td>
-              <td className="border border-black px-3 py-2.5 font-bold align-top">
-                Lokasi serah terima
-              </td>
-              <td className="border border-black px-3 py-2.5 align-top">
-                {lokasiSerahTerima}
-              </td>
-            </tr>
-            <tr>
-              <td className="border border-black px-2 py-2.5 text-center align-top">5</td>
-              <td className="border border-black px-3 py-2.5 font-bold align-top">
-                Alokasi anggaran
-              </td>
-              <td className="border border-black px-3 py-2.5 font-bold uppercase align-top">
-                {alokasiAnggaran}
-              </td>
-            </tr>
-            <tr>
-              <td className="border border-black px-2 py-2.5 text-center align-top">6</td>
-              <td className="border border-black px-3 py-2.5 font-bold align-top">
-                Persyaratan Penyedia
-              </td>
-              <td className="border border-black px-3 py-2.5 align-top leading-relaxed">
-                <div>Perorangan/Badan Usaha Memenuhi syarat sebagai berikut :</div>
-                <div className="font-bold mt-1">
-                  a. Identitas Penyedia : {identitasPenyedia}
-                </div>
-                <div className="font-bold mt-0.5">
-                  b. NPWP : {npwpPenyedia}
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        {/* Signature Block */}
-        <div className="flex justify-end mt-12">
-          <div className="w-[260px] text-center text-[13px]">
-            <div>
-              {kota ? `${kota}, ` : ''}
-              {formattedTanggal}
-            </div>
-            <div className="font-bold mt-1">{jabatanPenandatangan || 'Pelaksana'}</div>
-            <div className="h-20" />
-            <div className="font-bold uppercase">{pelaksanaNama || '-'}</div>
-            <div>NIP. {pelaksanaNip || '-'}</div>
-          </div>
-        </div>
-      </div>
+      <DokumenPerencanaanPrintBody
+        transaction={transaction}
+        school={school}
+        vendor={vendor}
+        settings={settings}
+        override={override}
+      />
     </div>
   );
 };

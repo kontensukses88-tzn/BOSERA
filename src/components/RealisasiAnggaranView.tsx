@@ -52,6 +52,8 @@ import {
   computeKasSaldoSummary,
   getTxMetodePembayaran,
   isHonorKodeKegiatan,
+  isHonorOrUpahTransaction,
+  isUpahKerjaTransaction,
   normalizeNoBuktiKey,
 } from '../types/realisasi';
 import { BudgetItem, HonorEntry, SchoolProfile } from '../types/rkas';
@@ -3310,9 +3312,27 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       {/* Detail / Printable Receipt Modal */}
       {viewingTx && (() => {
         const isSiplahTx = (viewingTx.jenisTransaksi || '').toLowerCase().includes('siplah');
-        const effectiveTab: BuktiPengadaanDocId = isSiplahTx ? 'PERENCANAAN' : viewingTxTab;
+        const isHonorOrUpahTx = !isSiplahTx && isHonorOrUpahTransaction(viewingTx);
+        const isUpahOnlyTx =
+          isHonorOrUpahTx &&
+          isUpahKerjaTransaction(viewingTx) &&
+          !(viewingTx.honorRecipients && viewingTx.honorRecipients.length > 0) &&
+          !(viewingTx.jenisTransaksi || '').toLowerCase().includes('honor');
+
         const tabList: Array<{ id: BuktiPengadaanDocId; label: string }> = isSiplahTx
           ? [{ id: 'PERENCANAAN', label: 'Dokumen Perencanaan' }]
+          : isHonorOrUpahTx
+          ? [
+              { id: 'ALL', label: 'Semua (3 Dokumen)' },
+              { id: 'PERENCANAAN', label: '1. Dokumen Perencanaan' },
+              {
+                id: 'DAFTAR_HONOR',
+                label: isUpahOnlyTx
+                  ? '2. Daftar Penerima Upah Kerja'
+                  : '2. Daftar Penerima Honor',
+              },
+              { id: 'KUITANSI', label: '3. Kuitansi' },
+            ]
           : [
               { id: 'ALL', label: 'Semua (7 Dokumen)' },
               { id: 'SP', label: '1. Surat Pesanan (SP)' },
@@ -3325,13 +3345,23 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               { id: 'PERENCANAAN', label: 'Dokumen Perencanaan' },
             ];
 
+        const effectiveTab: BuktiPengadaanDocId = isSiplahTx
+          ? 'PERENCANAAN'
+          : tabList.some((t) => t.id === viewingTxTab)
+          ? viewingTxTab
+          : 'ALL';
+
         return (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 print:static print:bg-white print:p-0">
           <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-5xl max-h-[92vh] overflow-y-auto print:shadow-none print:border-0 print:max-w-none print:max-h-none print:overflow-visible">
             <div className="no-print sticky top-0 z-30 bg-white px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm font-semibold text-slate-900">
-                {isSiplahTx ? 'Dokumen Perencanaan (SIPLah)' : 'Dokumen Bukti Pengadaan'}:{' '}
-                {viewingTx.noBukti}
+                {isSiplahTx
+                  ? 'Dokumen Perencanaan (SIPLah)'
+                  : isHonorOrUpahTx
+                  ? `Dokumen Bukti Pengadaan (${isUpahOnlyTx ? 'Upah Kerja' : 'Honor & Upah Kerja'})`
+                  : 'Dokumen Bukti Pengadaan'}
+                : {viewingTx.noBukti}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -3342,7 +3372,9 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   <Printer className="w-3.5 h-3.5" />
                   <span>
                     {effectiveTab === 'ALL'
-                      ? 'Cetak Semua (7 Dokumen)'
+                      ? isHonorOrUpahTx
+                        ? 'Cetak Semua (3 Dokumen)'
+                        : 'Cetak Semua (7 Dokumen)'
                       : 'Cetak / Simpan PDF'}
                   </span>
                 </button>
@@ -3383,6 +3415,11 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   Transaksi <strong>SIPLah</strong>: bukti SP/BAST/Invoice/Kuitansi terbit resmi dari platform SIPLah.
                 </span>
               )}
+              {isHonorOrUpahTx && (
+                <span className="text-[11px] text-slate-600">
+                  Khusus <strong>{isUpahOnlyTx ? 'Upah Kerja' : 'Honor & Upah Kerja'}</strong>: Dokumen Perencanaan, Daftar Penerima (TTD), & Kuitansi.
+                </span>
+              )}
             </div>
 
             {!isSiplahTx && effectiveTab !== 'PERENCANAAN' && (
@@ -3394,6 +3431,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   vendor={store.vendors.find((v) => v.id === viewingTx.vendorId)}
                   siSettings={effectiveSiSettings}
                   override={store.buktiPengadaanOverrides?.[viewingTx.id]}
+                  perencanaanOverride={store.perencanaanDocOverrides?.[viewingTx.id]}
                   showEditor={showBuktiEditor}
                   onToggleEditor={() => setShowBuktiEditor((v) => !v)}
                   onChangeOverride={(next) => handleSaveBuktiOverride(viewingTx.id, next)}

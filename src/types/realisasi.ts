@@ -64,6 +64,54 @@ export function isHonorKodeKegiatan(kode?: string): boolean {
   return kode.replace(/\s+/g, '').startsWith('07.12');
 }
 
+export function isUpahKerjaTransaction(
+  tx: Pick<
+    RealisasiTransaction,
+    'jenisTransaksi' | 'keterangan' | 'vendorNama' | 'items'
+  >
+): boolean {
+  const hay = [
+    tx.jenisTransaksi || '',
+    tx.keterangan || '',
+    tx.vendorNama || '',
+    ...(tx.items || []).flatMap((it) => [
+      it.namaBarang || '',
+      it.uraianKegiatan || '',
+      it.uraianCustom || '',
+    ]),
+  ]
+    .join(' ')
+    .toLowerCase();
+  return /\bupah\s*(kerja|tukang|harian|borongan|pekerja|buruh|tenaga|mandor)\b|\bupah\b/.test(
+    hay
+  );
+}
+
+export function isHonorOrUpahTransaction(
+  tx: Pick<
+    RealisasiTransaction,
+    | 'isHonorTransaction'
+    | 'honorRecipients'
+    | 'jenisTransaksi'
+    | 'keterangan'
+    | 'vendorNama'
+    | 'items'
+  >
+): boolean {
+  if (tx.isHonorTransaction) return true;
+  if (Array.isArray(tx.honorRecipients) && tx.honorRecipients.length > 0) return true;
+  const jenisLower = (tx.jenisTransaksi || '').toLowerCase();
+  if (jenisLower.includes('honor') || jenisLower.includes('upah')) return true;
+  if ((tx.items || []).some((it) => isHonorKodeKegiatan(it.kodeKegiatan))) return true;
+  if (isUpahKerjaTransaction(tx)) return true;
+  const itemHay = (tx.items || [])
+    .flatMap((it) => [it.namaBarang || '', it.uraianKegiatan || '', it.uraianCustom || ''])
+    .join(' ')
+    .toLowerCase();
+  if (/\bhonor(arium)?\b/.test(itemHay)) return true;
+  return false;
+}
+
 export interface RealisasiAnalysisDraftItem {
   key: string; // `${itemId}__${bulan}`
   itemId: string;

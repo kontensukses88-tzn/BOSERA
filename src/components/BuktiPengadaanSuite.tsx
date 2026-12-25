@@ -2,6 +2,9 @@ import React, { useMemo, useRef } from 'react';
 import { ImagePlus, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import {
   BuktiPengadaanOverride,
+  DokumenPerencanaanOverride,
+  isHonorOrUpahTransaction,
+  isUpahKerjaTransaction,
   RealisasiTransaction,
   RealisasiVendor,
   StandingInstructionSettings,
@@ -13,6 +16,37 @@ import {
   getPartsTanggalIndo,
   terbilangRupiah,
 } from '../utils/terbilang';
+import { DokumenPerencanaanPrintBody } from './DokumenPerencanaanSheet';
+
+const MONTH_NAMES_HONOR = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+function renderUnitWrap(unit: string): React.ReactNode {
+  const parts = (unit || '').split('/');
+  if (parts.length <= 1) return unit;
+  return parts.map((part, idx) => (
+    <React.Fragment key={idx}>
+      {idx > 0 && (
+        <>
+          /<wbr />
+        </>
+      )}
+      {part}
+    </React.Fragment>
+  ));
+}
 
 export type BuktiPengadaanDocId =
   | 'ALL'
@@ -23,7 +57,8 @@ export type BuktiPengadaanDocId =
   | 'PROFORMA'
   | 'INVOICE'
   | 'KUITANSI'
-  | 'PERENCANAAN';
+  | 'PERENCANAAN'
+  | 'DAFTAR_HONOR';
 
 interface SuiteProps {
   activeDoc: BuktiPengadaanDocId;
@@ -32,6 +67,7 @@ interface SuiteProps {
   vendor?: RealisasiVendor;
   siSettings: StandingInstructionSettings;
   override?: BuktiPengadaanOverride;
+  perencanaanOverride?: DokumenPerencanaanOverride;
   showEditor: boolean;
   onToggleEditor: () => void;
   onChangeOverride: (next: BuktiPengadaanOverride) => void;
@@ -513,14 +549,14 @@ const DocSuratPesanan: React.FC<{ data: ResolvedBuktiData }> = ({ data }) => (
       <table className="w-full border-collapse table-fixed border border-slate-400 text-[8pt]">
         <thead>
           <tr className="bg-slate-50 font-bold text-center">
-            <th className="w-[30px] border border-slate-400 px-1 py-1.5">No</th>
+            <th className="w-[28px] border border-slate-400 px-1 py-1.5">No</th>
             <th className="border border-slate-400 px-2 py-1.5">Uraian Barang/Jasa</th>
-            <th className="w-[54px] border border-slate-400 px-1 py-1.5">Jumlah (QTY)</th>
-            <th className="w-[58px] border border-slate-400 px-1 py-1.5">Satuan Ukuran</th>
-            <th className="w-[100px] border border-slate-400 px-2 py-1.5">
+            <th className="w-[50px] border border-slate-400 px-1 py-1.5">Jumlah (QTY)</th>
+            <th className="w-[84px] border border-slate-400 px-1 py-1.5">Satuan Ukuran</th>
+            <th className="w-[94px] border border-slate-400 px-1.5 py-1.5">
               Harga Satuan termasuk Pajak
             </th>
-            <th className="w-[106px] border border-slate-400 px-2 py-1.5">
+            <th className="w-[100px] border border-slate-400 px-1.5 py-1.5">
               Total Harga termasuk Pajak
             </th>
           </tr>
@@ -541,13 +577,13 @@ const DocSuratPesanan: React.FC<{ data: ResolvedBuktiData }> = ({ data }) => (
               <td className="border border-slate-400 px-1 py-1 text-center align-top font-mono-num">
                 {formatAngkaId(l.qty)}
               </td>
-              <td className="border border-slate-400 px-1 py-1 text-center align-top">
-                {l.satuan}
+              <td className="border border-slate-400 px-1 py-1 text-center align-top break-words leading-tight text-[7.4pt] overflow-hidden">
+                {renderUnitWrap(l.satuan)}
               </td>
-              <td className="border border-slate-400 px-2 py-1 text-right align-top font-mono-num whitespace-nowrap">
+              <td className="border border-slate-400 px-1.5 py-1 text-right align-top font-mono-num whitespace-nowrap">
                 {formatRpDot(l.hargaTermasukPajak)}
               </td>
-              <td className="border border-slate-400 px-2 py-1 text-right align-top font-mono-num whitespace-nowrap">
+              <td className="border border-slate-400 px-1.5 py-1 text-right align-top font-mono-num whitespace-nowrap">
                 {formatRpDot(l.totalTermasukPajak)}
               </td>
             </tr>
@@ -1269,182 +1305,529 @@ const DocInvoiceBase: React.FC<{ data: ResolvedBuktiData; mode: 'PROFORMA' | 'IN
 /* ------------------------------------------------------------------ */
 /* 7. KUITANSI / BUKTI PEMBAYARAN                                     */
 /* ------------------------------------------------------------------ */
-const DocKuitansi: React.FC<{ data: ResolvedBuktiData }> = ({ data }) => (
-  <section className="doc-sheet doc-sheet-portrait bg-white text-slate-900 font-sans text-[9pt] leading-[1.45]">
-    <div className="border-2 border-blue-950 p-1 bg-white">
-      <div className="border border-slate-300">
-        {/* Header Banner */}
-        <div className="bg-[#008214] text-white px-6 py-4 flex items-center justify-between gap-4 border-b-4 border-amber-500">
-          <div>
-            <div className="text-[7.2pt] font-semibold uppercase tracking-[0.22em] text-blue-200 mb-0.5">
-              Dokumen Bukti Pengeluaran Kas
-            </div>
-            <div className="text-[16pt] font-extrabold tracking-wide leading-tight">
-              KUITANSI / BUKTI PEMBAYARAN
-            </div>
-            <div className="text-[8.2pt] text-blue-100 mt-0.5">
-              Bukti Pembayaran Pengadaan Barang dan Jasa · Tahun Anggaran {data.tahun}
-            </div>
-          </div>
-          <div className="bg-white/10 border border-white/25 rounded px-3.5 py-2 text-right shrink-0">
-            <div className="text-[6.8pt] font-semibold uppercase tracking-[0.18em] text-blue-200">
-              Nomor Kuitansi
-            </div>
-            <div className="font-mono-num text-[9.2pt] font-bold text-white mt-0.5 break-all max-w-[220px]">
-              {data.nomorKuitansi}
-            </div>
-          </div>
-        </div>
+const DocKuitansi: React.FC<{
+  data: ResolvedBuktiData;
+  tx: RealisasiTransaction;
+  honorMode?: 'HONOR' | 'UPAH' | null;
+}> = ({ data, tx, honorMode = null }) => {
+  const isHonor = honorMode === 'HONOR' || honorMode === 'UPAH';
+  const honorRecipientsCount = Array.isArray(tx.honorRecipients) ? tx.honorRecipients.length : 0;
+  const recipientDisplay =
+    isHonor && honorRecipientsCount > 1
+      ? `Daftar Penerima ${honorMode === 'UPAH' ? 'Upah Kerja' : 'Honor'} (${honorRecipientsCount} orang — terlampir)`
+      : isHonor && honorRecipientsCount === 1
+      ? tx.honorRecipients![0].nama
+      : data.penyediaNama;
+  const totalNettoHonor =
+    isHonor && honorRecipientsCount > 0
+      ? tx.honorRecipients!.reduce(
+          (sum, r) =>
+            sum +
+            Math.max(
+              0,
+              Math.round((Number(r.jumlahBruto) || 0) - (Number(r.pph) || 0) - (Number(r.ppn) || 0))
+            ),
+          0
+        )
+      : data.grandTotal;
+  const totalBrutoHonor =
+    isHonor && honorRecipientsCount > 0
+      ? tx.honorRecipients!.reduce((sum, r) => sum + Math.round(Number(r.jumlahBruto) || 0), 0)
+      : data.grandTotal;
+  const totalPajakHonor = Math.max(0, totalBrutoHonor - totalNettoHonor);
+  const nominalDisplay = isHonor ? totalBrutoHonor : data.grandTotal;
+  const honorLabel = honorMode === 'UPAH' ? 'Upah Kerja' : 'Honorarium';
+  const honorBulan =
+    tx.bulan >= 1 && tx.bulan <= 12 ? `${MONTH_NAMES_HONOR[tx.bulan - 1]} ${data.tahun}` : String(data.tahun);
 
-        {/* 3-Column Date Metadata Strip */}
-        <div className="grid grid-cols-3 divide-x divide-slate-300 bg-slate-50 border-b border-slate-300 text-[8pt]">
-          <div className="px-4 py-2">
-            <div className="text-[6.8pt] uppercase tracking-wider text-slate-500 font-semibold">
-              Tanggal Pemesanan
-            </div>
-            <div className="font-semibold text-slate-900 mt-0.5">{data.tanggalSpFormatted}</div>
-          </div>
-          <div className="px-4 py-2">
-            <div className="text-[6.8pt] uppercase tracking-wider text-slate-500 font-semibold">
-              Tanggal Pembayaran
-            </div>
-            <div className="font-semibold text-slate-900 mt-0.5">{data.tanggalBayarFormatted}</div>
-          </div>
-          <div className="px-4 py-2">
-            <div className="text-[6.8pt] uppercase tracking-wider text-slate-500 font-semibold">
-              Pembayaran Terverifikasi
-            </div>
-            <div className="font-semibold text-slate-900 mt-0.5">
-              {data.tanggalVerifikasiFormatted}
-            </div>
-          </div>
-        </div>
-
-        {/* Receipt Body */}
-        <div className="px-6 py-5 space-y-3.5">
-          <table className="w-full text-[8.8pt] border-collapse">
-            <tbody>
-              <tr className="border-b border-slate-200">
-                <td className="w-[175px] py-2 align-top text-slate-600 font-medium">
-                  Satuan Pendidikan
-                </td>
-                <td className="w-[14px] py-2 align-top text-slate-500">:</td>
-                <td className="py-2 align-top">
-                  <div className="font-bold text-slate-900 uppercase">{data.satdikNama}</div>
-                  {data.satdikNpsn && data.satdikNpsn !== '-' && (
-                    <div className="text-[7.8pt] text-slate-600">NPSN: {data.satdikNpsn}</div>
-                  )}
-                </td>
-              </tr>
-              <tr className="border-b border-slate-200">
-                <td className="py-2 align-top text-slate-600 font-medium">Dibayarkan Kepada</td>
-                <td className="py-2 align-top text-slate-500">:</td>
-                <td className="py-2 align-top">
-                  <div className="font-bold text-slate-900">{data.penyediaNama}</div>
-                  {data.penyediaAlamat && data.penyediaAlamat !== '-' && (
-                    <div className="text-[7.8pt] text-slate-600">{data.penyediaAlamat}</div>
-                  )}
-                  <div className="text-[8pt] text-slate-700 mt-0.5">
-                    No. Rekening:{' '}
-                    <span className="font-mono-num font-semibold text-slate-900">
-                      {data.virtualAccount}
-                    </span>
-                  </div>
-                </td>
-              </tr>
-              <tr className="border-b border-slate-200">
-                <td className="py-2.5 align-top text-slate-600 font-medium">Uang Sejumlah</td>
-                <td className="py-2.5 align-top text-slate-500">:</td>
-                <td className="py-2 align-top">
-                  <div className="bg-blue-50/80 border border-blue-200 rounded px-3 py-2 italic font-semibold text-blue-950 text-[8.8pt] leading-snug">
-                    # {terbilangRupiah(data.grandTotal)} #
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td className="py-2.5 align-top text-slate-600 font-medium">Untuk Pembayaran</td>
-                <td className="py-2.5 align-top text-slate-500">:</td>
-                <td className="py-2.5 align-top text-justify leading-relaxed text-slate-800">
-                  Pembayaran <strong>{data.paketPesanan}</strong> kepada{' '}
-                  <strong>{data.penyediaNama}</strong> sesuai Surat Pesanan Nomor{' '}
-                  <span className="font-mono-num font-semibold">{data.nomorSp}</span>
-                  {data.sumberDana ? ` melalui sumber dana ${data.sumberDana}` : ''}.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          {/* Nominal Callout & Lunas Stamp */}
-          <div className="flex items-center justify-between gap-4 pt-2 pb-1">
-            <div className="border-l-4 border-blue-900 border-y border-r border-slate-300 bg-slate-50 rounded-r px-4 py-2.5 min-w-[270px]">
-              <div className="text-[6.9pt] font-bold uppercase tracking-[0.16em] text-slate-500">
-                Jumlah Yang Dibayarkan
+  return (
+    <section className="doc-sheet doc-sheet-portrait bg-white text-slate-900 font-sans text-[9pt] leading-[1.45]">
+      <div className="border-2 border-blue-950 p-1 bg-white">
+        <div className="border border-slate-300">
+          {/* Header Banner */}
+          <div className="bg-[#008214] text-white px-6 py-4 flex items-center justify-between gap-4 border-b-4 border-amber-500">
+            <div>
+              <div className="text-[7.2pt] font-semibold uppercase tracking-[0.22em] text-blue-200 mb-0.5">
+                Dokumen Bukti Pengeluaran Kas
               </div>
-              <div className="font-mono-num text-[17pt] font-extrabold text-blue-950 leading-tight mt-0.5">
-                {formatRpDot(data.grandTotal)}
+              <div className="text-[16pt] font-extrabold tracking-wide leading-tight">
+                KUITANSI / BUKTI PEMBAYARAN
+              </div>
+              <div className="text-[8.2pt] text-blue-100 mt-0.5">
+                {isHonor
+                  ? `Bukti Pembayaran ${honorLabel} · Tahun Anggaran ${data.tahun}`
+                  : `Bukti Pembayaran Pengadaan Barang dan Jasa · Tahun Anggaran ${data.tahun}`}
               </div>
             </div>
-
-            <div className="border-2 border-emerald-700 bg-emerald-50/70 text-emerald-800 rounded px-5 py-1.5 text-center -rotate-3 shrink-0">
-              <div className="text-[13pt] font-extrabold tracking-[0.22em] leading-none">
-                LUNAS
+            <div className="bg-white/10 border border-white/25 rounded px-3.5 py-2 text-right shrink-0">
+              <div className="text-[6.8pt] font-semibold uppercase tracking-[0.18em] text-blue-200">
+                Nomor Kuitansi
               </div>
-              <div className="text-[6.8pt] font-semibold text-emerald-700 mt-0.5">
-                {data.tanggalVerifikasiFormatted}
+              <div className="font-mono-num text-[9.2pt] font-bold text-white mt-0.5 break-all max-w-[220px]">
+                {data.nomorKuitansi}
               </div>
             </div>
           </div>
 
-          {/* Signature Block */}
-          <div className="border-t border-dashed border-slate-300 pt-5 mt-3 grid grid-cols-2 gap-8 text-[8.7pt]">
-            <div className="flex flex-col">
-              <div className="text-slate-600">Diterbitkan Atas Nama / Penerima,</div>
-              <div className="font-bold text-slate-900 uppercase mt-0.5 leading-snug">
-                {data.penyediaNama}
+          {/* 3-Column Date Metadata Strip */}
+          <div className="grid grid-cols-3 divide-x divide-slate-300 bg-slate-50 border-b border-slate-300 text-[8pt]">
+            <div className="px-4 py-2">
+              <div className="text-[6.8pt] uppercase tracking-wider text-slate-500 font-semibold">
+                {isHonor ? 'No. Bukti Transaksi' : 'Tanggal Pemesanan'}
               </div>
-              <div className="my-3 h-[58px] flex items-center">
-                <div className="w-[78px] h-[52px] border border-dashed border-slate-300 rounded flex items-center justify-center text-[6.8pt] text-slate-400 uppercase tracking-wider">
-                  Materai
-                </div>
-              </div>
-              <div className="font-bold uppercase underline text-slate-900">
-                {data.penyediaPenandatangan}
-              </div>
-              <div className="text-[8pt] text-slate-600 uppercase mt-0.5">
-                {data.penyediaJabatan}
+              <div className="font-semibold text-slate-900 mt-0.5 break-words">
+                {isHonor ? tx.noBukti : data.tanggalSpFormatted}
               </div>
             </div>
-
-            <div className="flex flex-col text-left">
-              <div className="text-slate-700">
-                {data.kota ? `${data.kota}, ` : ''}
-                {data.tanggalBayarFormatted}
+            <div className="px-4 py-2">
+              <div className="text-[6.8pt] uppercase tracking-wider text-slate-500 font-semibold">
+                Tanggal Pembayaran
               </div>
               <div className="font-semibold text-slate-900 mt-0.5">
-                Yang Membayar / Bendahara,
+                {data.tanggalBayarFormatted}
               </div>
-              <div className="my-3 h-[58px]" />
-              <div className="font-bold uppercase underline text-slate-900">
-                {data.bendaharaNama}
+            </div>
+            <div className="px-4 py-2">
+              <div className="text-[6.8pt] uppercase tracking-wider text-slate-500 font-semibold">
+                {isHonor ? 'Jenis Pembayaran' : 'Pembayaran Terverifikasi'}
               </div>
-              <div className="text-[8pt] text-slate-600 mt-0.5">
-                NIP. {data.bendaharaNip || '-'}
+              <div className="font-semibold text-slate-900 mt-0.5">
+                {isHonor ? honorLabel : data.tanggalVerifikasiFormatted}
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Footer Strip */}
-        <div className="bg-slate-50 border-t border-slate-200 px-6 py-2 flex items-center justify-between gap-4 text-[7.3pt] text-slate-500">
-          <span>Dicetak sebagai bukti fisik pembayaran sah</span>
-          <span className="font-mono-num">
-            Ref. SP: {data.nomorSp} · Sumber Dana: {data.sumberDana}
-          </span>
+          {/* Receipt Body */}
+          <div className="px-6 py-5 space-y-3.5">
+            <table className="w-full text-[8.8pt] border-collapse">
+              <tbody>
+                <tr className="border-b border-slate-200">
+                  <td className="w-[175px] py-2 align-top text-slate-600 font-medium">
+                    Satuan Pendidikan
+                  </td>
+                  <td className="w-[14px] py-2 align-top text-slate-500">:</td>
+                  <td className="py-2 align-top">
+                    <div className="font-bold text-slate-900 uppercase">{data.satdikNama}</div>
+                    {data.satdikNpsn && data.satdikNpsn !== '-' && (
+                      <div className="text-[7.8pt] text-slate-600">NPSN: {data.satdikNpsn}</div>
+                    )}
+                  </td>
+                </tr>
+                <tr className="border-b border-slate-200">
+                  <td className="py-2 align-top text-slate-600 font-medium">Dibayarkan Kepada</td>
+                  <td className="py-2 align-top text-slate-500">:</td>
+                  <td className="py-2 align-top">
+                    <div className="font-bold text-slate-900">{recipientDisplay}</div>
+                    {!isHonor && data.penyediaAlamat && data.penyediaAlamat !== '-' && (
+                      <div className="text-[7.8pt] text-slate-600">{data.penyediaAlamat}</div>
+                    )}
+                    {isHonor && honorRecipientsCount === 1 && (
+                      <div className="text-[7.8pt] text-slate-600">
+                        {tx.honorRecipients![0].jabatan}
+                        {tx.honorRecipients![0].noRekening
+                          ? ` · Rek: ${tx.honorRecipients![0].noRekening}`
+                          : ''}
+                      </div>
+                    )}
+                    {!isHonor && (
+                      <div className="text-[8pt] text-slate-700 mt-0.5">
+                        No. Rekening:{' '}
+                        <span className="font-mono-num font-semibold text-slate-900">
+                          {data.virtualAccount}
+                        </span>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+                <tr className="border-b border-slate-200">
+                  <td className="py-2.5 align-top text-slate-600 font-medium">Uang Sejumlah</td>
+                  <td className="py-2.5 align-top text-slate-500">:</td>
+                  <td className="py-2 align-top">
+                    <div className="bg-blue-50/80 border border-blue-200 rounded px-3 py-2 italic font-semibold text-blue-950 text-[8.8pt] leading-snug">
+                      # {terbilangRupiah(nominalDisplay)} #
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 align-top text-slate-600 font-medium">Untuk Pembayaran</td>
+                  <td className="py-2.5 align-top text-slate-500">:</td>
+                  <td className="py-2.5 align-top text-justify leading-relaxed text-slate-800">
+                    {isHonor ? (
+                      <>
+                        Pembayaran <strong>{honorLabel}</strong> Bulan <strong>{honorBulan}</strong>{' '}
+                        {tx.keterangan ? `(${tx.keterangan}) ` : ''}
+                        kepada <strong>{recipientDisplay}</strong> sesuai Daftar Penerima{' '}
+                        {honorMode === 'UPAH' ? 'Upah Kerja' : 'Honor'} terlampir (No. Bukti:{' '}
+                        <span className="font-mono-num font-semibold">{tx.noBukti}</span>)
+                        {data.sumberDana ? ` melalui sumber dana ${data.sumberDana}` : ''}.
+                        {totalPajakHonor > 0 && (
+                          <div className="text-[8pt] text-slate-600 mt-1">
+                            Bruto: <strong className="font-mono-num">{formatRpDot(totalBrutoHonor)}</strong>
+                            {' · '}Pot. Pajak:{' '}
+                            <strong className="font-mono-num">{formatRpDot(totalPajakHonor)}</strong>
+                            {' · '}Netto Diterima:{' '}
+                            <strong className="font-mono-num">{formatRpDot(totalNettoHonor)}</strong>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        Pembayaran <strong>{data.paketPesanan}</strong> kepada{' '}
+                        <strong>{data.penyediaNama}</strong> sesuai Surat Pesanan Nomor{' '}
+                        <span className="font-mono-num font-semibold">{data.nomorSp}</span>
+                        {data.sumberDana ? ` melalui sumber dana ${data.sumberDana}` : ''}.
+                      </>
+                    )}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            {/* Nominal Callout & Lunas Stamp */}
+            <div className="flex items-center justify-between gap-4 pt-2 pb-1">
+              <div className="border-l-4 border-blue-900 border-y border-r border-slate-300 bg-slate-50 rounded-r px-4 py-2.5 min-w-[270px]">
+                <div className="text-[6.9pt] font-bold uppercase tracking-[0.16em] text-slate-500">
+                  Jumlah Yang Dibayarkan
+                </div>
+                <div className="font-mono-num text-[17pt] font-extrabold text-blue-950 leading-tight mt-0.5">
+                  {formatRpDot(nominalDisplay)}
+                </div>
+              </div>
+
+              <div className="border-2 border-emerald-700 bg-emerald-50/70 text-emerald-800 rounded px-5 py-1.5 text-center -rotate-3 shrink-0">
+                <div className="text-[13pt] font-extrabold tracking-[0.22em] leading-none">
+                  LUNAS
+                </div>
+                <div className="text-[6.8pt] font-semibold text-emerald-700 mt-0.5">
+                  {data.tanggalBayarFormatted}
+                </div>
+              </div>
+            </div>
+
+            {/* Signature Block */}
+            <div className="border-t border-dashed border-slate-300 pt-5 mt-3 grid grid-cols-2 gap-8 text-[8.7pt]">
+              <div className="flex flex-col">
+                <div className="text-slate-600">
+                  {isHonor ? 'Mengetahui / Setuju Dibayar,' : 'Diterbitkan Atas Nama / Penerima,'}
+                </div>
+                <div className="font-bold text-slate-900 uppercase mt-0.5 leading-snug">
+                  {isHonor ? 'Kepala Sekolah' : data.penyediaNama}
+                </div>
+                <div className="my-3 h-[58px] flex items-center">
+                  {!isHonor && (
+                    <div className="w-[78px] h-[52px] border border-dashed border-slate-300 rounded flex items-center justify-center text-[6.8pt] text-slate-400 uppercase tracking-wider">
+                      Materai
+                    </div>
+                  )}
+                </div>
+                <div className="font-bold uppercase underline text-slate-900">
+                  {isHonor ? data.satdikPerwakilan : data.penyediaPenandatangan}
+                </div>
+                <div className="text-[8pt] text-slate-600 uppercase mt-0.5">
+                  {isHonor ? `NIP. ${data.pemeriksaNip || '-'}` : data.penyediaJabatan}
+                </div>
+              </div>
+
+              <div className="flex flex-col text-left">
+                <div className="text-slate-700">
+                  {data.kota ? `${data.kota}, ` : ''}
+                  {data.tanggalBayarFormatted}
+                </div>
+                <div className="font-semibold text-slate-900 mt-0.5">
+                  Yang Membayar / Bendahara,
+                </div>
+                <div className="my-3 h-[58px]" />
+                <div className="font-bold uppercase underline text-slate-900">
+                  {data.bendaharaNama}
+                </div>
+                <div className="text-[8pt] text-slate-600 mt-0.5">
+                  NIP. {data.bendaharaNip || '-'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Footer Strip */}
+          <div className="bg-slate-50 border-t border-slate-200 px-6 py-2 flex items-center justify-between gap-4 text-[7.3pt] text-slate-500">
+            <span>Dicetak sebagai bukti fisik pembayaran sah</span>
+            <span className="font-mono-num">
+              {isHonor
+                ? `No. Bukti: ${tx.noBukti} · Sumber Dana: ${data.sumberDana}`
+                : `Ref. SP: ${data.nomorSp} · Sumber Dana: ${data.sumberDana}`}
+            </span>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
-);
+    </section>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* HONOR / UPAH KERJA: DAFTAR PENERIMA DENGAN KOLOM TANDA TANGAN      */
+/* ------------------------------------------------------------------ */
+interface HonorSheetRow {
+  key: string;
+  no: number;
+  nama: string;
+  subText: string;
+  jabatanAtauVol: string;
+  bruto: number;
+  pajak: number;
+  netto: number;
+  satuan?: string;
+}
+
+const DocDaftarPenerimaHonor: React.FC<{
+  data: ResolvedBuktiData;
+  tx: RealisasiTransaction;
+  isUpahOnly: boolean;
+}> = ({ data, tx, isUpahOnly }) => {
+  const honorRecipients = Array.isArray(tx.honorRecipients) ? tx.honorRecipients : [];
+  const hasExplicitRecipients = honorRecipients.length > 0;
+
+  const rows: HonorSheetRow[] = useMemo(() => {
+    if (hasExplicitRecipients) {
+      return honorRecipients.map((r, idx) => {
+        const bruto = Math.max(0, Math.round(Number(r.jumlahBruto) || 0));
+        const pph = Math.max(0, Math.round(Number(r.pph) || 0));
+        const ppn = Math.max(0, Math.round(Number(r.ppn) || 0));
+        const pajak = pph + ppn;
+        const netto = Math.max(0, bruto - pajak);
+        const subParts: string[] = [];
+        if (r.nuptk?.trim()) subParts.push(`NUPTK/NIP: ${r.nuptk.trim()}`);
+        if (r.namaBank?.trim() || r.noRekening?.trim()) {
+          subParts.push([r.namaBank?.trim(), r.noRekening?.trim()].filter(Boolean).join(' '));
+        }
+        if (r.keterangan?.trim()) subParts.push(r.keterangan.trim());
+        return {
+          key: r.id || `rec-${idx}`,
+          no: idx + 1,
+          nama: (r.nama || '-').trim(),
+          subText: subParts.join(' · '),
+          jabatanAtauVol: (r.jabatan || '-').trim(),
+          bruto,
+          pajak,
+          netto,
+        };
+      });
+    }
+
+    // Fallback when transaction is Honor / Upah Kerja without explicit honorRecipients
+    const txPajakTotal = Math.max(
+      0,
+      Math.round(Number(tx.pph) || 0) + Math.round(Number(tx.ppn) || 0)
+    );
+    const totalLineSum = tx.items.reduce(
+      (s, it) => s + Math.max(0, Math.round(Number(it.jumlahRealisasi) || 0)),
+      0
+    );
+    return tx.items.map((it, idx) => {
+      const bruto = Math.max(0, Math.round(Number(it.jumlahRealisasi) || 0));
+      const pajak =
+        txPajakTotal > 0 && totalLineSum > 0
+          ? idx === tx.items.length - 1
+            ? Math.max(
+                0,
+                txPajakTotal -
+                  tx.items
+                    .slice(0, idx)
+                    .reduce(
+                      (acc, prev) =>
+                        acc +
+                        Math.round(
+                          (txPajakTotal * Math.max(0, Number(prev.jumlahRealisasi) || 0)) /
+                            totalLineSum
+                        ),
+                      0
+                    )
+              )
+            : Math.round((txPajakTotal * bruto) / totalLineSum)
+          : 0;
+      const netto = Math.max(0, bruto - pajak);
+      const qty = Number(it.volRencana) || 0;
+      const sat = (it.sat || '').trim().toUpperCase();
+      return {
+        key: it.key || `item-${idx}`,
+        no: idx + 1,
+        nama: (it.uraianCustom || it.namaBarang || '-').trim(),
+        subText: (it.uraianKegiatan || '').trim(),
+        jabatanAtauVol: qty > 0 ? `${formatAngkaId(qty)}${sat ? ` ${sat}` : ''}` : sat || '-',
+        satuan: sat,
+        bruto,
+        pajak,
+        netto,
+      };
+    });
+  }, [hasExplicitRecipients, honorRecipients, tx.items, tx.pph, tx.ppn]);
+
+  const totalBruto = rows.reduce((s, r) => s + r.bruto, 0);
+  const totalPajak = rows.reduce((s, r) => s + r.pajak, 0);
+  const totalNetto = rows.reduce((s, r) => s + r.netto, 0);
+
+  const bulanLabel =
+    tx.bulan >= 1 && tx.bulan <= 12
+      ? `${MONTH_NAMES_HONOR[tx.bulan - 1]} ${data.tahun}`
+      : String(data.tahun);
+  const titleText = isUpahOnly
+    ? 'DAFTAR PENERIMA UPAH KERJA'
+    : 'DAFTAR PENERIMA HONORARIUM';
+
+  return (
+    <section className="doc-sheet doc-sheet-portrait bg-white text-black font-sans text-[8.4pt] leading-[1.35]">
+      {/* Kop / Header */}
+      <div className="text-center pb-2.5 border-b-2 border-black mb-4">
+        <div className="text-[11pt] font-extrabold uppercase tracking-wide">
+          {data.satdikNama}
+        </div>
+        {data.satdikAlamat && data.satdikAlamat !== '-' && (
+          <div className="text-[7.6pt] text-slate-700 mt-0.5">{data.satdikAlamat}</div>
+        )}
+        <div className="text-[12.5pt] font-extrabold uppercase tracking-wider mt-3">
+          {titleText}
+        </div>
+        <div className="text-[8.2pt] font-medium mt-0.5">
+          BULAN {bulanLabel.toUpperCase()} · TAHUN ANGGARAN {data.tahun}
+        </div>
+      </div>
+
+      {/* Metadata */}
+      <table className="w-full text-[8pt] mb-3 border-collapse">
+        <tbody>
+          <tr>
+            <td className="w-[130px] py-0.5 font-semibold">No. Bukti</td>
+            <td className="w-[10px] py-0.5">:</td>
+            <td className="py-0.5 font-mono-num font-bold">{tx.noBukti}</td>
+            <td className="w-[120px] py-0.5 font-semibold pl-4">Tanggal Bayar</td>
+            <td className="w-[10px] py-0.5">:</td>
+            <td className="py-0.5">{data.tanggalBayarFormatted}</td>
+          </tr>
+          <tr>
+            <td className="py-0.5 font-semibold align-top">Sumber Dana</td>
+            <td className="py-0.5 align-top">:</td>
+            <td className="py-0.5 align-top font-semibold uppercase">{data.sumberDana}</td>
+            <td className="py-0.5 font-semibold pl-4 align-top">Metode Bayar</td>
+            <td className="py-0.5 align-top">:</td>
+            <td className="py-0.5 align-top">
+              {tx.metodePembayaran === 'TUNAI' ? 'Tunai' : 'Non Tunai (Transfer Bank)'}
+            </td>
+          </tr>
+          <tr>
+            <td className="py-0.5 font-semibold align-top">Keterangan</td>
+            <td className="py-0.5 align-top">:</td>
+            <td colSpan={4} className="py-0.5 align-top break-words">
+              {tx.keterangan || data.paketPesanan}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Main Recipient Table with Signature Column */}
+      <table className="w-full border-collapse table-fixed border border-black text-[7.6pt]">
+        <thead>
+          <tr className="bg-slate-100 font-bold text-center">
+            <th className="w-[26px] border border-black px-1 py-2">No</th>
+            <th className="border border-black px-2 py-2">
+              {hasExplicitRecipients ? 'Nama Penerima' : 'Nama Penerima / Uraian Pekerjaan'}
+            </th>
+            <th className="w-[92px] border border-black px-1.5 py-2">
+              {hasExplicitRecipients ? 'Jabatan / Tugas' : 'Vol / Satuan'}
+            </th>
+            <th className="w-[74px] border border-black px-1.5 py-2">Jumlah Bruto</th>
+            <th className="w-[60px] border border-black px-1.5 py-2">PPh / Pot.</th>
+            <th className="w-[78px] border border-black px-1.5 py-2">Jumlah Diterima</th>
+            <th className="w-[116px] border border-black px-2 py-2">Tanda Tangan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const isOdd = r.no % 2 === 1;
+            return (
+              <tr key={r.key} className="print-break-inside-avoid">
+                <td className="border border-black px-1 py-2 text-center align-middle font-mono-num">
+                  {r.no}
+                </td>
+                <td className="border border-black px-2 py-2 align-middle break-words">
+                  <div className="font-bold text-black leading-snug">{r.nama}</div>
+                  {r.subText && (
+                    <div className="text-[6.8pt] text-slate-600 leading-tight mt-0.5 break-words">
+                      {r.subText}
+                    </div>
+                  )}
+                </td>
+                <td className="border border-black px-1.5 py-2 text-center align-middle break-words leading-tight text-[7.2pt] overflow-hidden">
+                  {renderUnitWrap(r.jabatanAtauVol)}
+                </td>
+                <td className="border border-black px-1.5 py-2 text-right align-middle font-mono-num whitespace-nowrap">
+                  {formatAngkaId(r.bruto)}
+                </td>
+                <td className="border border-black px-1.5 py-2 text-right align-middle font-mono-num whitespace-nowrap">
+                  {formatAngkaId(r.pajak)}
+                </td>
+                <td className="border border-black px-1.5 py-2 text-right align-middle font-mono-num font-bold whitespace-nowrap">
+                  {formatAngkaId(r.netto)}
+                </td>
+                <td className="border border-black px-2 py-1 align-top h-[46px]">
+                  <div
+                    className={`flex items-start text-[7.2pt] text-slate-800 ${
+                      isOdd ? 'justify-start' : 'justify-start pl-10'
+                    }`}
+                  >
+                    <span className="font-mono-num">{r.no}.</span>
+                    <span className="ml-1 border-b border-dotted border-slate-400 inline-block w-[48px] mt-[9px]" />
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+          <tr className="bg-slate-50 font-bold text-[7.9pt] print-break-inside-avoid">
+            <td colSpan={3} className="border border-black px-2 py-2 text-right uppercase">
+              Jumlah Total ({rows.length} {hasExplicitRecipients ? 'Orang' : 'Baris'})
+            </td>
+            <td className="border border-black px-1.5 py-2 text-right font-mono-num whitespace-nowrap">
+              {formatAngkaId(totalBruto)}
+            </td>
+            <td className="border border-black px-1.5 py-2 text-right font-mono-num whitespace-nowrap">
+              {formatAngkaId(totalPajak)}
+            </td>
+            <td className="border border-black px-1.5 py-2 text-right font-mono-num whitespace-nowrap">
+              {formatAngkaId(totalNetto)}
+            </td>
+            <td className="border border-black px-2 py-2 text-center text-[7pt] font-normal text-slate-500">
+              (Lunas Dibayar)
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Terbilang */}
+      <div className="mt-2.5 text-[7.9pt] italic border border-black bg-slate-50/70 px-3 py-1.5">
+        <strong className="not-italic">Terbilang (Netto Diterima):</strong> #{' '}
+        {terbilangRupiah(totalNetto)} #
+      </div>
+
+      {/* Signature Block */}
+      <div className="grid grid-cols-2 gap-8 mt-8 text-center text-[8.4pt] print-break-inside-avoid">
+        <div>
+          <div>Mengetahui / Setuju Dibayar,</div>
+          <div className="font-bold">Kepala Sekolah</div>
+          <div className="h-[60px]" />
+          <div className="font-bold uppercase underline">{data.satdikPerwakilan || '-'}</div>
+          <div>NIP. {data.pemeriksaNip || '-'}</div>
+        </div>
+        <div>
+          <div>
+            {data.kota ? `${data.kota}, ` : ''}
+            {data.tanggalBayarFormatted}
+          </div>
+          <div className="font-bold">Lunas Dibayar / Bendahara,</div>
+          <div className="h-[60px]" />
+          <div className="font-bold uppercase underline">{data.bendaharaNama || '-'}</div>
+          <div>NIP. {data.bendaharaNip || '-'}</div>
+        </div>
+      </div>
+    </section>
+  );
+};
 
 /* ------------------------------------------------------------------ */
 /* MAIN SUITE COMPONENT + INLINE EDITOR                               */
@@ -1456,6 +1839,7 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
   vendor,
   siSettings,
   override,
+  perencanaanOverride,
   showEditor,
   onToggleEditor,
   onChangeOverride,
@@ -1465,6 +1849,19 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
   const data = useMemo(
     () => resolveBuktiData(transaction, school, vendor, siSettings, override),
     [transaction, school, vendor, siSettings, override]
+  );
+
+  const isHonorOrUpah = useMemo(
+    () => isHonorOrUpahTransaction(transaction),
+    [transaction]
+  );
+  const isUpahOnly = useMemo(
+    () =>
+      isHonorOrUpah &&
+      isUpahKerjaTransaction(transaction) &&
+      !(transaction.honorRecipients && transaction.honorRecipients.length > 0) &&
+      !(transaction.jenisTransaksi || '').toLowerCase().includes('honor'),
+    [isHonorOrUpah, transaction]
   );
 
   const hasOverride = Boolean(override && Object.keys(override).length > 0);
@@ -1523,25 +1920,38 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
       {/* Screen-only toolbar */}
       <div className="no-print flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
         <div className="text-[11px] text-slate-600">
-          Format <strong>A4 Portrait · Margin 1,5 cm · Fit all columns on one page</strong>. Data otomatis dari transaksi, vendor, dan profil sekolah.
+          {isHonorOrUpah ? (
+            <>
+              Format khusus <strong>{isUpahOnly ? 'Upah Kerja' : 'Honor & Upah Kerja'}</strong>:{' '}
+              <strong>Dokumen Perencanaan, Daftar Penerima (kolom Tanda Tangan), & Kuitansi</strong> · A4 Portrait Margin 1,5 cm.
+            </>
+          ) : (
+            <>
+              Format <strong>A4 Portrait · Margin 1,5 cm · Fit all columns on one page</strong>. Data otomatis dari transaksi, vendor, dan profil sekolah.
+            </>
+          )}
         </div>
         <div className="flex items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={handleUploadBastImages}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-100"
-          >
-            <ImagePlus className="w-3.5 h-3.5" />
-            <span>Upload Foto BAST ({data.gambarBastDataUrls.length})</span>
-          </button>
+          {!isHonorOrUpah && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleUploadBastImages}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-100"
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>Upload Foto BAST ({data.gambarBastDataUrls.length})</span>
+              </button>
+            </>
+          )}
           {hasOverride && (
             <button
               type="button"
@@ -1568,7 +1978,61 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
       </div>
 
       {/* Inline Editor */}
-      {showEditor && (
+      {showEditor && isHonorOrUpah && (
+        <div className="no-print p-4 bg-blue-50/50 border border-blue-200 rounded-lg space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                Tanggal Pembayaran
+              </label>
+              <input
+                type="date"
+                value={data.tanggalBayar}
+                onChange={(e) => patch({ tanggalBayar: e.target.value })}
+                className="w-full h-8 px-2 bg-white border border-slate-300 rounded text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                Nomor Kuitansi
+              </label>
+              <input
+                type="text"
+                value={data.nomorKuitansi}
+                onChange={(e) => patch({ nomorKuitansi: e.target.value })}
+                className="w-full h-8 px-2 bg-white border border-slate-300 rounded text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                Kota / Tempat Tanggal
+              </label>
+              <input
+                type="text"
+                value={data.kota}
+                onChange={(e) => patch({ kota: e.target.value })}
+                className="w-full h-8 px-2 bg-white border border-slate-300 rounded text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                Sumber Dana
+              </label>
+              <input
+                type="text"
+                value={data.sumberDana}
+                onChange={(e) => patch({ sumberDana: e.target.value })}
+                className="w-full h-8 px-2 bg-white border border-slate-300 rounded text-xs"
+              />
+            </div>
+          </div>
+          <div className="text-[11px] text-slate-600">
+            Data penerima, nominal Bruto, dan PPh diambil langsung dari transaksi. Untuk menambah atau mengubah daftar penerima, gunakan tombol <strong>Edit Transaksi</strong> di tabel Riwayat.
+          </div>
+        </div>
+      )}
+
+      {showEditor && !isHonorOrUpah && (
         <div className="no-print p-4 bg-blue-50/50 border border-blue-200 rounded-lg space-y-3 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
@@ -1774,19 +2238,52 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
 
       {/* Printable A4 Portrait Sheets */}
       <div className="doc-print-root flex flex-col items-center gap-5 bg-slate-200/70 p-4 rounded-lg overflow-x-auto print:bg-white print:p-0 print:gap-0 print:block print:overflow-visible">
-        {(activeDoc === 'ALL' || activeDoc === 'SP') && <DocSuratPesanan data={data} />}
-        {(activeDoc === 'ALL' || activeDoc === 'BAST') && <DocBast data={data} />}
-        {(activeDoc === 'ALL' || activeDoc === 'GAMBAR_BAST') && (
-          <DocGambarBast data={data} onRemoveImage={handleRemoveImage} />
+        {isHonorOrUpah ? (
+          <>
+            {activeDoc === 'ALL' && (
+              <DokumenPerencanaanPrintBody
+                transaction={transaction}
+                school={school}
+                vendor={vendor}
+                settings={siSettings}
+                override={perencanaanOverride}
+                asDocSheet
+              />
+            )}
+            {(activeDoc === 'ALL' || activeDoc === 'DAFTAR_HONOR') && (
+              <DocDaftarPenerimaHonor
+                data={data}
+                tx={transaction}
+                isUpahOnly={isUpahOnly}
+              />
+            )}
+            {(activeDoc === 'ALL' || activeDoc === 'KUITANSI') && (
+              <DocKuitansi
+                data={data}
+                tx={transaction}
+                honorMode={isUpahOnly ? 'UPAH' : 'HONOR'}
+              />
+            )}
+          </>
+        ) : (
+          <>
+            {(activeDoc === 'ALL' || activeDoc === 'SP') && <DocSuratPesanan data={data} />}
+            {(activeDoc === 'ALL' || activeDoc === 'BAST') && <DocBast data={data} />}
+            {(activeDoc === 'ALL' || activeDoc === 'GAMBAR_BAST') && (
+              <DocGambarBast data={data} onRemoveImage={handleRemoveImage} />
+            )}
+            {(activeDoc === 'ALL' || activeDoc === 'SHP') && <DocShp data={data} />}
+            {(activeDoc === 'ALL' || activeDoc === 'PROFORMA') && (
+              <DocInvoiceBase data={data} mode="PROFORMA" />
+            )}
+            {(activeDoc === 'ALL' || activeDoc === 'INVOICE') && (
+              <DocInvoiceBase data={data} mode="INVOICE" />
+            )}
+            {(activeDoc === 'ALL' || activeDoc === 'KUITANSI') && (
+              <DocKuitansi data={data} tx={transaction} />
+            )}
+          </>
         )}
-        {(activeDoc === 'ALL' || activeDoc === 'SHP') && <DocShp data={data} />}
-        {(activeDoc === 'ALL' || activeDoc === 'PROFORMA') && (
-          <DocInvoiceBase data={data} mode="PROFORMA" />
-        )}
-        {(activeDoc === 'ALL' || activeDoc === 'INVOICE') && (
-          <DocInvoiceBase data={data} mode="INVOICE" />
-        )}
-        {(activeDoc === 'ALL' || activeDoc === 'KUITANSI') && <DocKuitansi data={data} />}
       </div>
     </div>
   );
