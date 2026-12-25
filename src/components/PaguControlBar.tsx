@@ -63,7 +63,7 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
 
   const overT1 = sisaT1 < 0;
   const overT2 = sisaT2 < 0;
-  const isBalanced = sisaTotal === 0 && !overT1 && !overT2 && totalPagu > 0;
+  const isBalanced = sisaTotal === 0 && totalPagu > 0;
 
   return (
     <section
@@ -251,8 +251,10 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
               onClick={onLockBudget}
               title={
                 isBalanced
-                  ? 'Kunci anggaran RKAS (selisih Rp 0) agar database tidak berubah dan siap direalisasikan'
-                  : 'Seimbangkan anggaran hingga selisih Rp 0 untuk mengunci database'
+                  ? overT1 || overT2
+                    ? 'Total Pagu sama dengan total anggaran (selisih Rp 0). Kertas Kerja tetap dapat dikunci meskipun Tahap 1/2 tidak sesuai.'
+                    : 'Kunci anggaran RKAS (selisih Rp 0) agar database tidak berubah dan siap direalisasikan'
+                  : 'Total Pagu harus sama dengan total anggaran Kertas Kerja (selisih Rp 0) untuk mengunci'
               }
               className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
                 isBalanced
@@ -272,19 +274,21 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
           {overT1 && (
             <span className="inline-flex items-center gap-1 font-medium text-red-700">
               <AlertOctagon className="w-3 h-3 shrink-0" />
-              Belanja Tahap 1 melebihi pagu pencairan Semester 1 sebesar {formatRupiah(Math.abs(sisaT1))}.
+              Belanja Tahap 1 melebihi pagu pencairan Semester 1 sebesar {formatRupiah(Math.abs(sisaT1))}
+              {isBalanced ? ' (tetap bisa dikunci karena Total Pagu sudah sesuai).' : '.'}
             </span>
           )}
           {overT2 && (
             <span className="inline-flex items-center gap-1 font-medium text-red-700">
               <AlertOctagon className="w-3 h-3 shrink-0" />
-              Belanja Tahap 2 melebihi pagu pencairan Semester 2 sebesar {formatRupiah(Math.abs(sisaT2))}.
+              Belanja Tahap 2 melebihi pagu pencairan Semester 2 sebesar {formatRupiah(Math.abs(sisaT2))}
+              {isBalanced ? ' (tetap bisa dikunci karena Total Pagu sudah sesuai).' : '.'}
             </span>
           )}
-          {!overT1 && !overT2 && sisaTotal !== 0 && (
+          {sisaTotal !== 0 && (
             <span className="inline-flex items-center gap-1 text-amber-800">
               <AlertTriangle className="w-3 h-3 shrink-0" />
-              Pengesahan final dikunci hingga selisih Rencana Belanja dan Total Pagu bernilai Rp 0.
+              Kunci Kertas Kerja dibuka bila Total Pagu sama dengan total anggaran (selisih Rp 0).
             </span>
           )}
         </div>

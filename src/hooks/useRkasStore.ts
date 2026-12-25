@@ -2199,17 +2199,15 @@ export function useRkasStore() {
 
     const belanjaT1 = currentItems.reduce((a, b) => a + (Number(b.total_tahap_1) || 0), 0);
     const belanjaT2 = currentItems.reduce((a, b) => a + (Number(b.total_tahap_2) || 0), 0);
-    const sisaT1 = paguT1 - belanjaT1;
-    const sisaT2 = paguT2 - belanjaT2;
     const sisaTotal = totalPagu - (belanjaT1 + belanjaT2);
 
     if (totalPagu <= 0) {
       return { ok: false, message: 'Total pagu harus lebih dari Rp 0 sebelum dikunci.' };
     }
-    if (sisaTotal !== 0 || sisaT1 < 0 || sisaT2 < 0) {
+    if (sisaTotal !== 0) {
       return {
         ok: false,
-        message: 'Anggaran hanya dapat dikunci jika selisih total Rp 0 dan tidak melebihi pagu Tahap 1 maupun Tahap 2.',
+        message: 'Anggaran hanya dapat dikunci jika Total Pagu sama dengan total anggaran Kertas Kerja (selisih total Rp 0).',
       };
     }
 

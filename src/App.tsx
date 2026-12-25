@@ -397,7 +397,7 @@ export default function App() {
     setPendingConfirm({
       title: 'Kunci Anggaran RKAS?',
       description:
-        'Anggaran telah seimbang (selisih Rp 0). Setelah dikunci, database Kertas Kerja RKAS tidak dapat diubah dan akan menjadi acuan resmi pada menu Realisasi Anggaran.',
+        'Total Pagu sudah sama dengan total anggaran Kertas Kerja (selisih Rp 0). Setelah dikunci, database Kertas Kerja RKAS tidak dapat diubah dan siap menjadi acuan resmi pada menu Realisasi Anggaran meskipun nominal Tahap 1 dan Tahap 2 berbeda.',
       confirmLabel: 'Ya, Kunci Anggaran',
       onConfirm: async () => {
         const res = await lockBudget();

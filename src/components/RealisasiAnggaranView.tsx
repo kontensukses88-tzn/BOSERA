@@ -385,7 +385,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       sisaT1,
       sisaT2,
       sisaTotal,
-      canLock: totalPagu > 0 && sisaTotal === 0 && sisaT1 >= 0 && sisaT2 >= 0,
+      canLock: totalPagu > 0 && sisaTotal === 0,
     };
   }, [school, items]);
 
@@ -1338,8 +1338,9 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             </h2>
             <p className="text-sm text-slate-600 mt-1 max-w-xl mx-auto">
               Menu <strong>Realisasi Anggaran</strong> mengambil database rincian belanja bulanan
-              secara langsung dari Kertas Kerja RKAS yang sudah seimbang (selisih Rp 0) dan{' '}
-              <strong>terkunci</strong> agar data rencana anggaran tidak berubah.
+              secara langsung dari Kertas Kerja RKAS yang sudah <strong>terkunci</strong>. Kertas
+              kerja dapat dikunci selama <strong>Total Pagu sama dengan total anggaran</strong>{' '}
+              (selisih total Rp 0), meskipun jumlah anggaran Tahap 1 dan Tahap 2 tidak sesuai.
             </p>
           </div>
 
@@ -1363,6 +1364,12 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               </strong>
             </div>
           </div>
+
+          {balanceInfo.canLock && (balanceInfo.sisaT1 !== 0 || balanceInfo.sisaT2 !== 0) && (
+            <p className="text-xs text-amber-700 max-w-lg mx-auto">
+              Catatan: Selisih Tahap 1 ({formatRupiah(balanceInfo.sisaT1)}) dan Tahap 2 ({formatRupiah(balanceInfo.sisaT2)}) belum nol, namun Kertas Kerja tetap dapat dikunci karena Total Pagu sudah sama dengan total anggaran.
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
             <button

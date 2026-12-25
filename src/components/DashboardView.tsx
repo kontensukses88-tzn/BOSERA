@@ -95,7 +95,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const belanjaT2 = items.reduce((a, b) => a + (Number(b.total_tahap_2) || 0), 0);
     const totalBelanja = belanjaT1 + belanjaT2;
     const selisih = totalPagu - totalBelanja;
-    const canLock = totalPagu > 0 && selisih === 0 && paguT1 - belanjaT1 >= 0 && paguT2 - belanjaT2 >= 0;
+    const canLock = totalPagu > 0 && selisih === 0;
 
     // Monthly planned values (from locked snapshot if locked, else current worksheet)
     const planSource =
@@ -310,8 +310,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {isLocked
                 ? `Anggaran telah dikunci${lockedSnapshot?.lockedAt ? ` pada ${lockedSnapshot.lockedAt}` : ''}. Seluruh data perencanaan terlindungi dan siap digunakan untuk realisasi, Standing Instruction, serta pelaporan.`
                 : stats.canLock
-                ? 'Anggaran sudah seimbang (selisih Rp 0). Anda dapat langsung mengunci Kertas Kerja RKAS agar siap masuk ke tahap Realisasi Anggaran.'
-                : `Selisih anggaran saat ini ${formatRupiah(stats.selisih)}. Selesaikan penyeimbangan Tahap 1 dan Tahap 2 di Kertas Kerja sebelum mengunci anggaran.`}
+                ? 'Total Pagu sudah sama dengan total anggaran Kertas Kerja (selisih Rp 0). Anda dapat langsung mengunci Kertas Kerja RKAS agar siap masuk ke tahap Realisasi Anggaran.'
+                : `Selisih total anggaran saat ini ${formatRupiah(stats.selisih)}. Samakan total anggaran Kertas Kerja dengan Total Pagu (selisih Rp 0) sebelum mengunci anggaran.`}
             </p>
           </div>
 
