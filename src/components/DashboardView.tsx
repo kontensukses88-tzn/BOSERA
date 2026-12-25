@@ -18,7 +18,7 @@ import {
 import { BudgetItem, SchoolProfile } from '../types/rkas';
 import { RealisasiLockedSnapshot, RealisasiStoreState } from '../types/realisasi';
 import { dbGet } from '../services/localDb';
-import { MONTH_SHORT, formatRupiah } from '../utils/rkasMath';
+import { MONTH_SHORT, calcMonthJumlah, formatRupiah } from '../utils/rkasMath';
 
 export type DashboardNavTarget =
   | 'worksheet'
@@ -104,11 +104,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         : items;
     const monthlyPlan = Array(12).fill(0) as number[];
     for (const it of planSource) {
-      const price = Number(it.harga_satuan) || 0;
       for (let m = 1; m <= 12; m++) {
-        const key = `m${m}` as keyof BudgetItem;
-        const vol = Number(it[key]) || 0;
-        monthlyPlan[m - 1] += Math.round(vol * price);
+        const entry = it.months?.[String(m)];
+        if (entry) {
+          monthlyPlan[m - 1] += calcMonthJumlah(entry);
+        }
       }
     }
 
@@ -532,9 +532,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {MONTH_SHORT.map((mName, idx) => (
               <div key={mName} className="space-y-0.5">
                 <div className="text-[11px] font-semibold text-slate-700">{mName}</div>
-                <div className="text-[10px] font-mono-num text-slate-400">
+                <div
+                  className={`text-[10px] font-mono-num ${
+                    stats.monthlyPlan[idx] > 0
+                      ? idx < 6
+                        ? 'text-blue-700'
+                        : 'text-indigo-700'
+                      : 'text-slate-400'
+                  }`}
+                >
                   {stats.monthlyPlan[idx] > 0 ? formatCompactRp(stats.monthlyPlan[idx]) : '-'}
                 </div>
+                {stats.monthlyReal[idx] > 0 && (
+                  <div className="text-[10px] font-mono-num font-medium text-emerald-700">
+                    {formatCompactRp(stats.monthlyReal[idx])}
+                  </div>
+                )}
               </div>
             ))}
           </div>
