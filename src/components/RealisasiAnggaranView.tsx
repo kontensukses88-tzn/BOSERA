@@ -12,6 +12,8 @@ import {
   FileCode2,
   FileText,
   Landmark,
+  LayoutGrid,
+  List,
   Loader2,
   Lock,
   Pencil,
@@ -183,6 +185,9 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const [showBuktiEditor, setShowBuktiEditor] = useState<boolean>(false);
   const [editingTx, setEditingTx] = useState<RealisasiTransaction | null>(null);
   const [viewingSiNoBukti, setViewingSiNoBukti] = useState<string | null>(null);
+  const [siSearch, setSiSearch] = useState<string>('');
+  const [siMonthFilter, setSiMonthFilter] = useState<number>(0); // 0 = Semua
+  const [siViewMode, setSiViewMode] = useState<'GRID' | 'TABLE'>('GRID');
   const [showSiSettings, setShowSiSettings] = useState<boolean>(false);
   const [docFallback, setDocFallback] = useState<DocSettingsFallback | undefined>(undefined);
 
@@ -1213,6 +1218,104 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     }
     return map;
   }, [store.transactions]);
+
+  const siOrganized = useMemo(() => {
+    const allGroups = Array.from(siGroups.values()).map((grp) => {
+      const sortedTx = [...grp.transactions].sort((a, b) =>
+        (a.tanggal || '').localeCompare(b.tanggal || '')
+      );
+      const firstTx = sortedTx[0];
+      const bulan = Number(firstTx?.bulan) || 1;
+      const tahun = (firstTx?.tanggal || '').slice(0, 4) || String(school.tahun_anggaran || '');
+      const tanggal = firstTx?.tanggal || '';
+      const uniqueVendors = Array.from(
+        new Set(
+          grp.transactions
+            .map((t) => (t.siplahVendorNama || t.vendorNama || '').trim())
+            .filter(Boolean)
+        )
+      );
+      const vendorSummary =
+        uniqueVendors.length === 0
+          ? '-'
+          : uniqueVendors.length === 1
+          ? uniqueVendors[0]
+          : `${uniqueVendors[0]} (+${uniqueVendors.length - 1})`;
+      return {
+        ...grp,
+        bulan,
+        tahun,
+        tanggal,
+        vendorSummary,
+        searchHay: `${grp.displayNoBukti} ${tanggal} ${uniqueVendors.join(' ')} ${grp.transactions.map((t) => t.jenisTransaksi).join(' ')}`.toLowerCase(),
+      };
+    });
+
+    // Count per month (1..12)
+    const monthCounts = new Map<number, number>();
+    let grandNetto = 0;
+    for (const g of allGroups) {
+      monthCounts.set(g.bulan, (monthCounts.get(g.bulan) || 0) + 1);
+      grandNetto += g.totalNetto;
+    }
+
+    const q = siSearch.trim().toLowerCase();
+    const filtered = allGroups.filter((g) => {
+      if (siMonthFilter > 0 && g.bulan !== siMonthFilter) return false;
+      if (q && !g.searchHay.includes(q)) return false;
+      return true;
+    });
+
+    // Sort newest month first, then newest noBukti first
+    filtered.sort(
+      (a, b) =>
+        b.bulan - a.bulan ||
+        b.tanggal.localeCompare(a.tanggal) ||
+        b.displayNoBukti.localeCompare(a.displayNoBukti, 'id', { numeric: true })
+    );
+
+    // Group by month
+    const byMonthMap = new Map<
+      number,
+      {
+        bulan: number;
+        tahun: string;
+        label: string;
+        items: typeof filtered;
+        totalNetto: number;
+      }
+    >();
+    for (const g of filtered) {
+      let bucket = byMonthMap.get(g.bulan);
+      if (!bucket) {
+        bucket = {
+          bulan: g.bulan,
+          tahun: g.tahun,
+          label: `${MONTH_NAMES[g.bulan - 1] || `Bulan ${g.bulan}`} ${g.tahun}`.trim(),
+          items: [],
+          totalNetto: 0,
+        };
+        byMonthMap.set(g.bulan, bucket);
+      }
+      bucket.items.push(g);
+      bucket.totalNetto += g.totalNetto;
+    }
+
+    const monthPills = Array.from(monthCounts.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([bulan, count]) => ({ bulan, short: MONTH_SHORT[bulan - 1] || String(bulan), count }));
+
+    const filteredNetto = filtered.reduce((s, g) => s + g.totalNetto, 0);
+
+    return {
+      allCount: allGroups.length,
+      grandNetto,
+      filtered,
+      filteredNetto,
+      monthPills,
+      byMonth: Array.from(byMonthMap.values()).sort((a, b) => b.bulan - a.bulan),
+    };
+  }, [siGroups, siSearch, siMonthFilter, school.tahun_anggaran]);
 
   const activeSiGroup = viewingSiNoBukti ? siGroups.get(viewingSiNoBukti) || null : null;
 
@@ -2510,10 +2613,18 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Standing Instruction Bank ({siGroups.size} No. Bukti)
+                  Standing Instruction Bank ({siOrganized.allCount} No. Bukti)
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Transaksi dengan No. Bukti yang sama otomatis digabung menjadi 1 surat Standing Instruction.
+                  Transaksi dengan No. Bukti yang sama otomatis digabung menjadi 1 surat Standing Instruction
+                  {siOrganized.allCount > 0 && (
+                    <>
+                      {' · '}Total Netto:{' '}
+                      <strong className="font-mono-num text-slate-700">
+                        {formatRupiah(siOrganized.grandNetto)}
+                      </strong>
+                    </>
+                  )}
                 </p>
               </div>
               <button
@@ -2525,32 +2636,231 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                 <span className="text-black">Pengaturan Standing Instruction</span>
               </button>
             </div>
-            {siGroups.size > 0 && (
-              <div className="p-3.5 flex flex-wrap gap-2 bg-slate-50/50">
-                {Array.from(siGroups.values()).map((grp) => (
-                  <button
-                    key={grp.key}
-                    type="button"
-                    onClick={() => setViewingSiNoBukti(grp.key)}
-                    className="inline-flex items-center gap-2 px-3 py-2 text-left text-xs bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:bg-blue-50/40 transition-colors"
-                  >
-                    <FileText className="w-4 h-4 text-blue-900 shrink-0" />
-                    <div>
-                      <div className="font-mono-num font-semibold text-slate-900">
-                        {grp.displayNoBukti}
-                        {grp.transactions.length > 1 && (
-                          <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-sans font-semibold bg-blue-100 text-blue-900 rounded">
-                            {grp.transactions.length} baris digabung
-                          </span>
-                        )}
+
+            {siOrganized.allCount > 0 && (
+              <>
+                {/* Filter & View Controls */}
+                <div className="px-5 py-3 border-b border-slate-200 bg-slate-50/60 flex flex-col gap-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSiMonthFilter(0)}
+                        className={`h-7 px-2.5 text-[11px] font-medium rounded-md border transition-colors ${
+                          siMonthFilter === 0
+                            ? 'bg-blue-900 text-white border-blue-900'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        Semua ({siOrganized.allCount})
+                      </button>
+                      {siOrganized.monthPills.map((mp) => {
+                        const active = siMonthFilter === mp.bulan;
+                        return (
+                          <button
+                            key={mp.bulan}
+                            type="button"
+                            onClick={() => setSiMonthFilter(mp.bulan)}
+                            className={`h-7 px-2.5 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap ${
+                              active
+                                ? 'bg-blue-900 text-white border-blue-900'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {mp.short}{' '}
+                            <span className="font-mono-num text-[10px] opacity-80">({mp.count})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={siSearch}
+                          onChange={(e) => setSiSearch(e.target.value)}
+                          placeholder="Cari No. Bukti / penerima..."
+                          className="h-7 pl-7 pr-2.5 text-[11px] bg-white border border-slate-300 rounded-md w-48 focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-blue-900"
+                        />
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono-num">
-                        Netto: {formatRupiah(grp.totalNetto)}
+                      <div className="inline-flex p-0.5 bg-slate-200/70 rounded-md">
+                        <button
+                          type="button"
+                          onClick={() => setSiViewMode('GRID')}
+                          title="Tampilan Kartu"
+                          className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded transition-colors ${
+                            siViewMode === 'GRID'
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          <LayoutGrid className="w-3.5 h-3.5" />
+                          <span>Kartu</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSiViewMode('TABLE')}
+                          title="Tampilan Tabel"
+                          className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded transition-colors ${
+                            siViewMode === 'TABLE'
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          <List className="w-3.5 h-3.5" />
+                          <span>Tabel</span>
+                        </button>
                       </div>
                     </div>
-                  </button>
-                ))}
-              </div>
+                  </div>
+                </div>
+
+                {siOrganized.filtered.length === 0 ? (
+                  <div className="px-5 py-8 text-center text-xs text-slate-500">
+                    Tidak ada surat Standing Instruction yang cocok dengan filter aktif.
+                  </div>
+                ) : siViewMode === 'GRID' ? (
+                  <div className="divide-y divide-slate-200">
+                    {siOrganized.byMonth.map((mGroup) => (
+                      <div key={`si-m-${mGroup.bulan}`} className="p-4 space-y-2.5 bg-slate-50/30">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-800">
+                              {mGroup.label}
+                            </span>
+                            <span className="text-[10.5px] font-medium text-slate-500 font-mono-num">
+                              {mGroup.items.length} surat
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-mono-num text-slate-600">
+                            Subtotal Netto:{' '}
+                            <strong className="text-blue-900">
+                              {formatRupiah(mGroup.totalNetto)}
+                            </strong>
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                          {mGroup.items.map((grp) => (
+                            <button
+                              key={grp.key}
+                              type="button"
+                              onClick={() => setViewingSiNoBukti(grp.key)}
+                              className="group w-full text-left bg-white border border-slate-200 rounded-lg p-3 hover:border-blue-400 hover:shadow-xs transition-all flex flex-col gap-2"
+                            >
+                              <div className="flex items-start justify-between gap-2 min-w-0">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="w-7 h-7 rounded-md bg-blue-50 text-blue-900 flex items-center justify-center shrink-0 group-hover:bg-blue-900 group-hover:text-white transition-colors">
+                                    <FileText className="w-3.5 h-3.5" />
+                                  </div>
+                                  <span className="font-mono-num text-xs font-semibold text-slate-900 truncate">
+                                    {grp.displayNoBukti}
+                                  </span>
+                                </div>
+                                {grp.transactions.length > 1 && (
+                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-900 border border-blue-200 rounded whitespace-nowrap shrink-0">
+                                    {grp.transactions.length} baris
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="text-[11px] text-slate-500 truncate">
+                                {grp.tanggal ? formatTanggalIndo(grp.tanggal) : '-'} · {grp.vendorSummary}
+                              </div>
+
+                              <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                                <span className="text-[10.5px] text-slate-500">Total Netto</span>
+                                <span className="font-mono-num font-bold text-blue-900">
+                                  {formatRupiah(grp.totalNetto)}
+                                </span>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2 text-center w-[42px] font-semibold">No</th>
+                          <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                            No. Bukti
+                          </th>
+                          <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                            Tanggal
+                          </th>
+                          <th className="px-3 py-2 text-left font-semibold">
+                            Penerima / Vendor
+                          </th>
+                          <th className="px-3 py-2 text-center font-semibold w-[72px]">
+                            Baris
+                          </th>
+                          <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
+                            Total Netto (Rp)
+                          </th>
+                          <th className="px-3 py-2 text-center font-semibold w-[96px]">
+                            Aksi
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {siOrganized.filtered.map((grp, idx) => (
+                          <tr key={grp.key} className="hover:bg-slate-50">
+                            <td className="px-3 py-2 text-center text-slate-400 font-mono-num">
+                              {idx + 1}
+                            </td>
+                            <td className="px-3 py-2 font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                              {grp.displayNoBukti}
+                            </td>
+                            <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
+                              {grp.tanggal ? formatTanggalIndo(grp.tanggal) : '-'}
+                            </td>
+                            <td className="px-3 py-2 text-slate-700 truncate max-w-[260px]">
+                              {grp.vendorSummary}
+                            </td>
+                            <td className="px-3 py-2 text-center font-mono-num">
+                              {grp.transactions.length > 1 ? (
+                                <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-900 border border-blue-200 rounded">
+                                  {grp.transactions.length} baris
+                                </span>
+                              ) : (
+                                <span className="text-slate-500">1</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono-num font-semibold text-blue-900 whitespace-nowrap">
+                              {formatRupiah(grp.totalNetto)}
+                            </td>
+                            <td className="px-3 py-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setViewingSiNoBukti(grp.key)}
+                                className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold text-blue-900 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 whitespace-nowrap"
+                              >
+                                <FileText className="w-3 h-3" />
+                                <span>Buka SI</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="bg-slate-50 font-semibold border-t border-slate-200">
+                          <td colSpan={5} className="px-3 py-2 text-right text-slate-700">
+                            Total Netto ({siOrganized.filtered.length} surat)
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono-num text-blue-900 whitespace-nowrap">
+                            {formatRupiah(siOrganized.filteredNetto)}
+                          </td>
+                          <td />
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
