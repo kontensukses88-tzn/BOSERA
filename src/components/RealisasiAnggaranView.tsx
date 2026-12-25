@@ -6,6 +6,8 @@ import {
   BarChart3,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   CloudUpload,
   Copy,
@@ -188,6 +190,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const [siSearch, setSiSearch] = useState<string>('');
   const [siMonthFilter, setSiMonthFilter] = useState<number>(0); // 0 = Semua
   const [siViewMode, setSiViewMode] = useState<'GRID' | 'TABLE'>('GRID');
+  const [showSiPanel, setShowSiPanel] = useState<boolean>(true);
   const [showSiSettings, setShowSiSettings] = useState<boolean>(false);
   const [docFallback, setDocFallback] = useState<DocSettingsFallback | undefined>(undefined);
 
@@ -2610,7 +2613,11 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
         <div className="space-y-5">
           {/* Standing Instruction per No. Bukti */}
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div
+              className={`px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 ${
+                showSiPanel && siOrganized.allCount > 0 ? 'border-b border-slate-200' : ''
+              }`}
+            >
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
                   Standing Instruction Bank ({siOrganized.allCount} No. Bukti)
@@ -2627,17 +2634,39 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   )}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowSiSettings(true)}
-                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-black bg-[#ffcf7e] border border-[#ffcf7e] rounded-md hover:brightness-95"
-              >
-                <Settings className="w-3.5 h-3.5 text-black" />
-                <span className="text-black">Pengaturan Standing Instruction</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowSiSettings(true)}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-black bg-[#ffcf7e] border border-[#ffcf7e] rounded-md hover:brightness-95"
+                >
+                  <Settings className="w-3.5 h-3.5 text-black" />
+                  <span className="text-black">Pengaturan Standing Instruction</span>
+                </button>
+                {siOrganized.allCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSiPanel((prev) => !prev)}
+                    aria-expanded={showSiPanel}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors"
+                  >
+                    {showSiPanel ? (
+                      <>
+                        <ChevronUp className="w-3.5 h-3.5" />
+                        <span>Sembunyikan</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-3.5 h-3.5" />
+                        <span>Tampilkan</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
 
-            {siOrganized.allCount > 0 && (
+            {showSiPanel && siOrganized.allCount > 0 && (
               <>
                 {/* Filter & View Controls */}
                 <div className="px-5 py-3 border-b border-slate-200 bg-slate-50/60 flex flex-col gap-2.5">
