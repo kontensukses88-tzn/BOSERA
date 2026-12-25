@@ -1016,6 +1016,56 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     );
   };
 
+  const handleDuplicateTransaction = (tx: RealisasiTransaction) => {
+    const metode = getTxMetodePembayaran(tx);
+    const metodeLabel = metode === 'TUNAI' ? 'Kas Tunai' : 'Non Tunai (Bank)';
+    const available = metode === 'TUNAI' ? kasSaldo.saldoTunai : kasSaldo.saldoNonTunai;
+    const total = Math.max(0, Number(tx.totalRealisasi) || 0);
+
+    if (available <= 0) {
+      showNotice(
+        `Tidak dapat menduplikat transaksi: saldo ${metodeLabel} saat ini Rp 0.`,
+        false
+      );
+      return;
+    }
+    if (total > available) {
+      showNotice(
+        `Tidak dapat menduplikat transaksi: nominal ${formatRupiah(total)} melebihi saldo ${metodeLabel} (${formatRupiah(available)}).`,
+        false
+      );
+      return;
+    }
+
+    const now = Date.now();
+    const cloned: RealisasiTransaction = {
+      ...tx,
+      id: `tx_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      noBukti: tx.noBukti,
+      items: tx.items.map((it) => ({ ...it })),
+      honorRecipients: tx.honorRecipients
+        ? tx.honorRecipients.map((r, idx) => ({
+            ...r,
+            id: `hon_${now}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+          }))
+        : undefined,
+      createdAt: new Date(now).toISOString(),
+    };
+
+    setStore((prev) => {
+      const idx = prev.transactions.findIndex((t) => t.id === tx.id);
+      if (idx === -1) return { ...prev, transactions: [cloned, ...prev.transactions] };
+      const next = [...prev.transactions];
+      next.splice(idx + 1, 0, cloned);
+      return { ...prev, transactions: next };
+    });
+
+    setEditingTx(cloned);
+    showNotice(
+      `Transaksi diduplikat dengan No. Surat / No. Bukti "${cloned.noBukti}" yang sama. Silakan sesuaikan detailnya bila perlu.`
+    );
+  };
+
   const handleUpdateTransactionSiFields = (
     txId: string,
     patch: Partial<
@@ -3011,6 +3061,14 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                               className="p-1.5 text-amber-700 hover:bg-amber-50 rounded"
                             >
                               <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicateTransaction(tx)}
+                              title={`Duplikat transaksi dengan No. Surat / No. Bukti yang sama (${tx.noBukti})`}
+                              className="p-1.5 text-blue-700 hover:bg-blue-50 rounded"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
