@@ -70,6 +70,7 @@ import { StandingInstructionSettingsModal } from './StandingInstructionSettingsM
 import { PenerimaanDanaTab } from './PenerimaanDanaTab';
 import { EditRealisasiTransactionModal } from './EditRealisasiTransactionModal';
 import { RealisasiRecapCharts } from './RealisasiRecapCharts';
+import { RealisasiKategoriListCard } from './RealisasiKategoriListCard';
 import { HonorRecipientsEditor } from './HonorRecipientsEditor';
 import { DokumenPerencanaanSheet } from './DokumenPerencanaanSheet';
 import { BuktiPengadaanDocId, BuktiPengadaanSuite } from './BuktiPengadaanSuite';
@@ -461,6 +462,31 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     }
     return counts;
   }, [allMonthlyRows]);
+
+  const statusCounts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const counts = {
+      ALL: 0,
+      SELESAI: 0,
+      SEBAGIAN: 0,
+      BELUM: 0,
+      ANALISIS: 0,
+    };
+    for (const r of allMonthlyRows) {
+      if (monthFilter > 0 && r.bulan !== monthFilter) continue;
+      if (kategoriFilter !== 'ALL' && r.kategori !== kategoriFilter) continue;
+      if (q) {
+        const hay = `${r.kodeAnggaran} ${r.namaBarang} ${r.uraianKegiatan} ${r.uraianCustom} ${r.kategori}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      counts.ALL += 1;
+      if (r.status === 'SELESAI') counts.SELESAI += 1;
+      else if (r.status === 'SEBAGIAN') counts.SEBAGIAN += 1;
+      else if (r.status === 'ANALISIS') counts.ANALISIS += 1;
+      else counts.BELUM += 1;
+    }
+    return counts;
+  }, [allMonthlyRows, monthFilter, kategoriFilter, searchQuery]);
 
   const filteredMonthlyRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1487,6 +1513,67 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                     }`}
                   >
                     {mName} <span className="opacity-75 text-[10px]">({cnt})</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Status Realisasi Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+              <span className="text-[11px] font-medium text-slate-500 mr-1">Status:</span>
+              {(
+                [
+                  {
+                    id: 'ALL',
+                    label: 'Semua Status',
+                    count: statusCounts.ALL,
+                    activeCls: 'bg-slate-800 text-white border-slate-800',
+                    idleCls: 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50',
+                  },
+                  {
+                    id: 'SELESAI',
+                    label: 'Sudah Terealisasi',
+                    count: statusCounts.SELESAI,
+                    activeCls: 'bg-emerald-700 text-white border-emerald-700',
+                    idleCls: 'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70',
+                  },
+                  {
+                    id: 'SEBAGIAN',
+                    label: 'Realisasi Sebagian',
+                    count: statusCounts.SEBAGIAN,
+                    activeCls: 'bg-amber-600 text-white border-amber-600',
+                    idleCls: 'bg-amber-50/70 text-amber-800 border-amber-200 hover:bg-amber-100/70',
+                  },
+                  {
+                    id: 'BELUM',
+                    label: 'Belum Terealisasi',
+                    count: statusCounts.BELUM,
+                    activeCls: 'bg-slate-600 text-white border-slate-600',
+                    idleCls: 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100',
+                  },
+                  {
+                    id: 'ANALISIS',
+                    label: 'Di Analisis',
+                    count: statusCounts.ANALISIS,
+                    activeCls: 'bg-blue-700 text-white border-blue-700',
+                    idleCls: 'bg-blue-50/70 text-blue-800 border-blue-200 hover:bg-blue-100/70',
+                  },
+                ] as const
+              ).map((st) => {
+                const active = statusFilter === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setStatusFilter(st.id)}
+                    className={`h-7 px-2.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                      active ? st.activeCls : st.idleCls
+                    }`}
+                  >
+                    {st.label}{' '}
+                    <span className={`font-mono-num text-[10px] ${active ? 'opacity-90' : 'opacity-75'}`}>
+                      ({st.count})
+                    </span>
                   </button>
                 );
               })}
@@ -2673,6 +2760,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             expanded={showKategoriRecap}
             onToggleExpanded={() => setShowKategoriRecap((v) => !v)}
           />
+          <RealisasiKategoriListCard school={school} monthlyRows={allMonthlyRows} />
         </div>
       )}
 
