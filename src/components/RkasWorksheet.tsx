@@ -105,6 +105,7 @@ interface RkasWorksheetProps {
 }
 
 type SemesterScope = 'ALL' | 'SEM1' | 'SEM2';
+type RealizationFilter = 'ALL' | 'REALIZED' | 'UNREALIZED';
 
 type EditKegiatanModalState =
   | {
@@ -164,6 +165,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   const [snpFilter, setSnpFilter] = useState('ALL');
   const [onlyPrioritas, setOnlyPrioritas] = useState(false);
   const [semesterScope, setSemesterScope] = useState<SemesterScope>('ALL');
+  const [realizationFilter, setRealizationFilter] = useState<RealizationFilter>('ALL');
   const [showMonthlyMonitor, setShowMonthlyMonitor] = useState<boolean>(() => {
     try {
       return localStorage.getItem('rkas_monthly_monitor') !== 'false';
@@ -294,12 +296,35 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
     [items, activeSumberDana]
   );
 
+  const activeRealizationFilter: RealizationFilter = isLocked ? realizationFilter : 'ALL';
+
+  const realizationCounts = useMemo(() => {
+    let total = 0;
+    let realized = 0;
+    let unrealized = 0;
+    for (const it of items) {
+      if (activeSumberDana !== 'ALL' && it.sumber_dana !== activeSumberDana) continue;
+      total += 1;
+      if ((realizedItemLocks[it.id]?.totalRealisasi || 0) > 0) {
+        realized += 1;
+      } else {
+        unrealized += 1;
+      }
+    }
+    return { total, realized, unrealized };
+  }, [items, activeSumberDana, realizedItemLocks]);
+
   const filteredItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return items.filter((it) => {
       if (activeSumberDana !== 'ALL' && it.sumber_dana !== activeSumberDana) return false;
       if (snpFilter !== 'ALL' && it.kode_program_snp !== snpFilter) return false;
       if (onlyPrioritas && !isPbdPrioritas(it)) return false;
+      if (activeRealizationFilter !== 'ALL') {
+        const isRealized = (realizedItemLocks[it.id]?.totalRealisasi || 0) > 0;
+        if (activeRealizationFilter === 'REALIZED' && !isRealized) return false;
+        if (activeRealizationFilter === 'UNREALIZED' && isRealized) return false;
+      }
       if (analysisCategoryFilter !== 'ALL' && !matchesAnalysisCategory(it, analysisCategoryFilter)) {
         return false;
       }
@@ -311,7 +336,16 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
         (it.uraian_custom || '').toLowerCase().includes(q)
       );
     });
-  }, [items, activeSumberDana, snpFilter, onlyPrioritas, analysisCategoryFilter, searchTerm]);
+  }, [
+    items,
+    activeSumberDana,
+    snpFilter,
+    onlyPrioritas,
+    activeRealizationFilter,
+    realizedItemLocks,
+    analysisCategoryFilter,
+    searchTerm,
+  ]);
 
   const monthlyMonitor = useMemo(() => {
     const rows = computeMonthlyRecap(filteredItems);
@@ -966,6 +1000,60 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
             ))}
           </div>
 
+          {isLocked && (
+            <div
+              role="group"
+              aria-label="Filter status realisasi uraian"
+              className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md border border-slate-200 shrink-0"
+            >
+              {([
+                {
+                  id: 'ALL' as const,
+                  label: 'Semua',
+                  count: realizationCounts.total,
+                  activeCls: 'bg-white text-slate-900 shadow-sm',
+                },
+                {
+                  id: 'REALIZED' as const,
+                  label: 'Sudah Realisasi',
+                  count: realizationCounts.realized,
+                  activeCls: 'bg-emerald-700 text-white shadow-sm',
+                },
+                {
+                  id: 'UNREALIZED' as const,
+                  label: 'Belum Realisasi',
+                  count: realizationCounts.unrealized,
+                  activeCls: 'bg-amber-600 text-white shadow-sm',
+                },
+              ]).map((opt) => {
+                const active = realizationFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setRealizationFilter(opt.id)}
+                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+                      active ? opt.activeCls : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={`px-1 py-px text-[10px] font-mono-num rounded ${
+                        active
+                          ? opt.id === 'ALL'
+                            ? 'bg-slate-200/80 text-slate-800'
+                            : 'bg-white/20 text-white'
+                          : 'bg-slate-200/70 text-slate-700'
+                      }`}
+                    >
+                      {opt.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div className="relative shrink-0">
             <button
               type="button"
@@ -1257,6 +1345,31 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
         </div>
       )}
 
+      {isLocked && realizationFilter !== 'ALL' && (
+        <div
+          className={`px-4 py-1 border-b text-[11px] flex items-center justify-between gap-3 shrink-0 ${
+            realizationFilter === 'REALIZED'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+              : 'bg-amber-50 border-amber-200 text-amber-950'
+          }`}
+        >
+          <span>
+            Menampilkan uraian yang{' '}
+            <strong>
+              {realizationFilter === 'REALIZED' ? 'sudah direalisasikan' : 'belum direalisasikan'}
+            </strong>{' '}
+            ({filteredItems.length} item)
+          </span>
+          <button
+            type="button"
+            onClick={() => setRealizationFilter('ALL')}
+            className="px-2 py-0.5 text-[11px] font-semibold bg-white border border-slate-300 text-slate-800 rounded hover:bg-slate-50"
+          >
+            Tampilkan Semua
+          </button>
+        </div>
+      )}
+
       {/* Compact Monthly Budget Proportion Monitor */}
       {filteredItems.length > 0 && (
         <div className="px-4 py-1 bg-slate-50/80 border-b border-slate-200 shrink-0">
@@ -1386,32 +1499,52 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
         <div className="flex-1 flex items-center justify-center p-12 bg-slate-50">
           <div className="max-w-md text-center bg-white border border-slate-200 rounded-xl p-8">
             <h3 className="text-base font-semibold text-slate-900">
-              Belum Ada Rincian Belanja pada Kertas Kerja
+              {items.length > 0 && isLocked && realizationFilter !== 'ALL'
+                ? realizationFilter === 'REALIZED'
+                  ? 'Belum Ada Uraian yang Direalisasikan'
+                  : 'Seluruh Uraian Sudah Direalisasikan'
+                : 'Belum Ada Rincian Belanja pada Kertas Kerja'}
             </h3>
             <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-              Mulai menyusun RKAS 5 tingkat secara dinamis dengan memilih kegiatan resmi ARKAS 4 dan item katalog Barang/Jasa maupun Belanja Modal.
+              {items.length > 0 && isLocked && realizationFilter !== 'ALL'
+                ? realizationFilter === 'REALIZED'
+                  ? 'Belum ditemukan transaksi realisasi yang terhubung ke uraian anggaran pada filter saat ini.'
+                  : 'Semua uraian anggaran pada filter saat ini sudah memiliki transaksi realisasi.'
+                : 'Mulai menyusun RKAS 5 tingkat secara dinamis dengan memilih kegiatan resmi ARKAS 4 dan item katalog Barang/Jasa maupun Belanja Modal.'}
             </p>
-            {canEditAmounts && (
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            {items.length > 0 && isLocked && realizationFilter !== 'ALL' ? (
+              <div className="mt-5 flex items-center justify-center">
                 <button
                   type="button"
-                  onClick={onOpenAddModal}
+                  onClick={() => setRealizationFilter('ALL')}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-900 rounded-lg hover:bg-blue-800 transition-colors"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah Rincian Pertama</span>
+                  Tampilkan Semua Uraian
                 </button>
-                {items.length === 0 && (
+              </div>
+            ) : (
+              canEditAmounts && (
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setConfirmResetMode('RESTORE_TEMPLATE')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                    onClick={onOpenAddModal}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-900 rounded-lg hover:bg-blue-800 transition-colors"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Muat Template Contoh</span>
+                    <Plus className="w-4 h-4" />
+                    <span>Tambah Rincian Pertama</span>
                   </button>
-                )}
-              </div>
+                  {items.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetMode('RESTORE_TEMPLATE')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Muat Template Contoh</span>
+                    </button>
+                  )}
+                </div>
+              )
             )}
           </div>
         </div>

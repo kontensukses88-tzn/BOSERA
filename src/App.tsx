@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FileSpreadsheet,
   FileText,
+  GraduationCap,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -36,6 +37,7 @@ import { MasterReferensiView } from './components/MasterReferensiView';
 import { RaporPendidikanView } from './components/RaporPendidikanView';
 import { ArkasCopyAssistantView } from './components/ArkasCopyAssistantView';
 import { RealisasiAnggaranView } from './components/RealisasiAnggaranView';
+import { PanduanPdfView } from './components/PanduanPdfView';
 import { DashboardView } from './components/DashboardView';
 import { ImportArkasPdfModal } from './components/ImportArkasPdfModal';
 import { RkasWorksheet } from './components/RkasWorksheet';
@@ -63,7 +65,8 @@ type NavTab =
   | 'print'
   | 'dokumen'
   | 'arkas'
-  | 'realisasi';
+  | 'realisasi'
+  | 'panduan';
 
 interface NavItemConfig {
   id: NavTab;
@@ -175,6 +178,19 @@ const NAV_GROUPS: Array<{ title: string; items: NavItemConfig[] }> = [
         iconIdle: 'bg-cyan-500/20 text-cyan-300',
         iconActive: 'bg-cyan-500 text-white shadow-sm shadow-cyan-500/40',
         activeRow: 'bg-cyan-500/15 text-white ring-1 ring-cyan-400/35',
+      },
+    ],
+  },
+  {
+    title: 'Bantuan',
+    items: [
+      {
+        id: 'panduan',
+        label: 'Panduan Lengkap (PDF)',
+        icon: GraduationCap,
+        iconIdle: 'bg-sky-500/20 text-sky-300',
+        iconActive: 'bg-sky-500 text-white shadow-sm shadow-sky-500/40',
+        activeRow: 'bg-sky-500/15 text-white ring-1 ring-sky-400/35',
       },
     ],
   },
@@ -747,15 +763,17 @@ export default function App() {
         )}
 
         {/* Sticky FR-01 Pagu Control Bar */}
-        <PaguControlBar
-          school={school}
-          items={items}
-          activeSumberDana={activeSumberDana}
-          onChangeSumberDanaFilter={setActiveSumberDana}
-          isLocked={school.status_pengesahan === 'disetujui'}
-          onLockBudget={handleRequestLockBudget}
-          onUnlockBudget={handleRequestUnlockBudget}
-        />
+        {activeTab !== 'panduan' && (
+          <PaguControlBar
+            school={school}
+            items={items}
+            activeSumberDana={activeSumberDana}
+            onChangeSumberDanaFilter={setActiveSumberDana}
+            isLocked={school.status_pengesahan === 'disetujui'}
+            onLockBudget={handleRequestLockBudget}
+            onUnlockBudget={handleRequestUnlockBudget}
+          />
+        )}
 
         {/* Active View */}
         <main
@@ -1008,6 +1026,8 @@ export default function App() {
               onTransactionsChanged={syncRealizedItemLocks}
             />
           )}
+
+          {activeTab === 'panduan' && <PanduanPdfView school={school} />}
         </main>
       </div>
 
