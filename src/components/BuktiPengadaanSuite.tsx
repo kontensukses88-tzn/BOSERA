@@ -556,7 +556,7 @@ const DocSuratPesanan: React.FC<{ data: ResolvedBuktiData }> = ({ data }) => (
             <th className="w-[94px] border border-slate-400 px-1.5 py-1.5">
               Harga Satuan termasuk Pajak
             </th>
-            <th className="w-[100px] border border-slate-400 px-1.5 py-1.5">
+            <th className="w-[122px] border border-slate-400 px-1.5 py-1.5">
               Total Harga termasuk Pajak
             </th>
           </tr>
@@ -612,11 +612,11 @@ const DocSuratPesanan: React.FC<{ data: ResolvedBuktiData }> = ({ data }) => (
               {formatRpDot(data.totalPpn)}
             </td>
           </tr>
-          <tr className="font-bold bg-indigo-50 text-[9.5pt]">
+          <tr className="font-bold bg-indigo-50 text-[8.8pt]">
             <td colSpan={5} className="border border-slate-400 px-2 py-1.5 text-right">
               Total Pembayaran
             </td>
-            <td className="border border-slate-400 px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
+            <td className="border border-slate-400 px-1.5 py-1.5 text-right font-mono-num whitespace-nowrap">
               {formatRpDot(data.grandTotal)}
             </td>
           </tr>
@@ -1142,7 +1142,7 @@ const DocInvoiceBase: React.FC<{ data: ResolvedBuktiData; mode: 'PROFORMA' | 'IN
               <th colSpan={2} className="w-[82px] border border-slate-400 px-1 py-1">
                 Kuantitas
               </th>
-              <th rowSpan={2} className="w-[100px] border border-slate-400 px-1.5 py-1">
+              <th rowSpan={2} className="w-[122px] border border-slate-400 px-1.5 py-1">
                 Total Harga sebelum PPN
               </th>
             </tr>
@@ -1213,7 +1213,7 @@ const DocInvoiceBase: React.FC<{ data: ResolvedBuktiData; mode: 'PROFORMA' | 'IN
                 {formatRpDot(data.totalPpnOngkir)}
               </td>
             </tr>
-            <tr className="font-bold text-[10pt] bg-slate-50">
+            <tr className="font-bold text-[8.8pt] bg-slate-50">
               <td colSpan={6} className="border border-slate-400 px-2 py-1.5 text-left">
                 GRAND TOTAL
               </td>
