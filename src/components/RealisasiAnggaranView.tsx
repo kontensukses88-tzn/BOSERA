@@ -53,6 +53,7 @@ import {
   getTxMetodePembayaran,
   isHonorKodeKegiatan,
   isHonorOrUpahTransaction,
+  isKonsumsiTransaction,
   isUpahKerjaTransaction,
   normalizeNoBuktiKey,
 } from '../types/realisasi';
@@ -1558,7 +1559,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       </div>
 
       {/* Main Sub-Tabs */}
-      <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-xl w-full sm:w-fit max-w-full overflow-x-auto touch-scroll-x">
+      <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 p-1 bg-[#f9d8b6] text-[#ffffff] border border-slate-200 rounded-xl w-full sm:w-fit max-w-full overflow-x-auto touch-scroll-x">
         {([
           { id: 'MONTHLY', label: '1. Rincian Bulanan', icon: ClipboardList },
           {
@@ -1566,7 +1567,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             label: `2. Analisis & Belanja${store.analysisQueue.length > 0 ? ` (${store.analysisQueue.length})` : ''}`,
             icon: ShoppingCart,
           },
-          { id: 'RIWAYAT', label: `3. Riwayat (${store.transactions.length})`, icon: CheckCircle2 },
+          { id: 'RIWAYAT', label: `3. Transaksi (${store.transactions.length})`, icon: CheckCircle2 },
           { id: 'REKAP', label: `4. Rekap Realisasi`, icon: BarChart3 },
           { id: 'MASTER', label: `5. Vendor & Jenis`, icon: Store },
           {
@@ -3349,17 +3350,32 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       {viewingTx && (() => {
         const isSiplahTx = (viewingTx.jenisTransaksi || '').toLowerCase().includes('siplah');
         const isHonorOrUpahTx = !isSiplahTx && isHonorOrUpahTransaction(viewingTx);
+        const isKonsumsiTx = isKonsumsiTransaction(viewingTx);
         const isUpahOnlyTx =
           isHonorOrUpahTx &&
           isUpahKerjaTransaction(viewingTx) &&
           !(viewingTx.honorRecipients && viewingTx.honorRecipients.length > 0) &&
           !(viewingTx.jenisTransaksi || '').toLowerCase().includes('honor');
 
+        const konsumsiExtraTabs: Array<{ id: BuktiPengadaanDocId; label: string }> = isKonsumsiTx
+          ? [
+              { id: 'UNDANGAN_RAPAT', label: isSiplahTx ? '2. Undangan Rapat' : isHonorOrUpahTx ? '4. Undangan Rapat' : '8. Undangan Rapat' },
+              { id: 'DAFTAR_HADIR', label: isSiplahTx ? '3. Daftar Hadir Rapat' : isHonorOrUpahTx ? '5. Daftar Hadir Rapat' : '9. Daftar Hadir Rapat' },
+              { id: 'FOTO_KEGIATAN', label: isSiplahTx ? '4. Foto Kegiatan' : isHonorOrUpahTx ? '6. Foto Kegiatan' : '10. Foto Kegiatan' },
+            ]
+          : [];
+
         const tabList: Array<{ id: BuktiPengadaanDocId; label: string }> = isSiplahTx
-          ? [{ id: 'PERENCANAAN', label: 'Dokumen Perencanaan' }]
+          ? isKonsumsiTx
+            ? [
+                { id: 'ALL', label: 'Semua (4 Dokumen)' },
+                { id: 'PERENCANAAN', label: '1. Dokumen Perencanaan' },
+                ...konsumsiExtraTabs,
+              ]
+            : [{ id: 'PERENCANAAN', label: 'Dokumen Perencanaan' }]
           : isHonorOrUpahTx
           ? [
-              { id: 'ALL', label: 'Semua (3 Dokumen)' },
+              { id: 'ALL', label: `Semua (${3 + konsumsiExtraTabs.length} Dokumen)` },
               { id: 'PERENCANAAN', label: '1. Dokumen Perencanaan' },
               {
                 id: 'DAFTAR_HONOR',
@@ -3368,9 +3384,10 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   : '2. Daftar Penerima Honor',
               },
               { id: 'KUITANSI', label: '3. Kuitansi' },
+              ...konsumsiExtraTabs,
             ]
           : [
-              { id: 'ALL', label: 'Semua (7 Dokumen)' },
+              { id: 'ALL', label: `Semua (${7 + konsumsiExtraTabs.length} Dokumen)` },
               { id: 'SP', label: '1. Surat Pesanan (SP)' },
               { id: 'BAST', label: '2. BAST' },
               { id: 'GAMBAR_BAST', label: '3. Gambar BAST' },
@@ -3378,14 +3395,22 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               { id: 'PROFORMA', label: '5. Proforma Invoice' },
               { id: 'INVOICE', label: '6. Invoice' },
               { id: 'KUITANSI', label: '7. Kuitansi' },
+              ...konsumsiExtraTabs,
               { id: 'PERENCANAAN', label: 'Dokumen Perencanaan' },
             ];
 
-        const effectiveTab: BuktiPengadaanDocId = isSiplahTx
-          ? 'PERENCANAAN'
-          : tabList.some((t) => t.id === viewingTxTab)
-          ? viewingTxTab
-          : 'ALL';
+        const allDocCount = isSiplahTx
+          ? 1 + konsumsiExtraTabs.length
+          : isHonorOrUpahTx
+          ? 3 + konsumsiExtraTabs.length
+          : 7 + konsumsiExtraTabs.length;
+
+        const effectiveTab: BuktiPengadaanDocId =
+          isSiplahTx && !isKonsumsiTx
+            ? 'PERENCANAAN'
+            : tabList.some((t) => t.id === viewingTxTab)
+            ? viewingTxTab
+            : 'ALL';
 
         return (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 print:static print:bg-white print:p-0">
@@ -3393,9 +3418,13 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             <div className="no-print sticky top-0 z-30 bg-white px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm font-semibold text-slate-900">
                 {isSiplahTx
-                  ? 'Dokumen Perencanaan (SIPLah)'
+                  ? isKonsumsiTx
+                    ? 'Dokumen Perencanaan & Bukti Konsumsi (SIPLah)'
+                    : 'Dokumen Perencanaan (SIPLah)'
                   : isHonorOrUpahTx
                   ? `Dokumen Bukti Pengadaan (${isUpahOnlyTx ? 'Upah Kerja' : 'Honor & Upah Kerja'})`
+                  : isKonsumsiTx
+                  ? 'Dokumen Bukti Pengadaan (Konsumsi)'
                   : 'Dokumen Bukti Pengadaan'}
                 : {viewingTx.noBukti}
               </div>
@@ -3408,9 +3437,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   <Printer className="w-3.5 h-3.5" />
                   <span>
                     {effectiveTab === 'ALL'
-                      ? isHonorOrUpahTx
-                        ? 'Cetak Semua (3 Dokumen)'
-                        : 'Cetak Semua (7 Dokumen)'
+                      ? `Cetak Semua (${allDocCount} Dokumen)`
                       : 'Cetak / Simpan PDF'}
                   </span>
                 </button>
@@ -3448,7 +3475,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               </div>
               {isSiplahTx && (
                 <span className="text-[11px] text-slate-600">
-                  Transaksi <strong>SIPLah</strong>: bukti SP/BAST/Invoice/Kuitansi terbit resmi dari platform SIPLah.
+                  Transaksi <strong>SIPLah</strong>: bukti SP/BAST/Invoice/Kuitansi terbit resmi dari platform SIPLah
+                  {isKonsumsiTx ? ' + bukti rapat Konsumsi (Undangan, Daftar Hadir, Foto Kegiatan).' : '.'}
                 </span>
               )}
               {isHonorOrUpahTx && (
@@ -3456,9 +3484,14 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   Khusus <strong>{isUpahOnlyTx ? 'Upah Kerja' : 'Honor & Upah Kerja'}</strong>: Dokumen Perencanaan, Daftar Penerima (TTD), & Kuitansi.
                 </span>
               )}
+              {!isSiplahTx && !isHonorOrUpahTx && isKonsumsiTx && (
+                <span className="text-[11px] text-amber-800 font-medium">
+                  Transaksi <strong>Konsumsi</strong>: dilengkapi Undangan Rapat, Daftar Hadir Rapat, &amp; Foto Kegiatan.
+                </span>
+              )}
             </div>
 
-            {!isSiplahTx && effectiveTab !== 'PERENCANAAN' && (
+            {effectiveTab !== 'PERENCANAAN' && (!isSiplahTx || isKonsumsiTx) && (
               <div className="p-4 print:p-0">
                 <BuktiPengadaanSuite
                   activeDoc={effectiveTab}
@@ -3466,6 +3499,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   school={school}
                   vendor={store.vendors.find((v) => v.id === viewingTx.vendorId)}
                   siSettings={effectiveSiSettings}
+                  honorEntries={honorEntries}
+                  isSiplahMode={isSiplahTx}
                   override={store.buktiPengadaanOverrides?.[viewingTx.id]}
                   perencanaanOverride={store.perencanaanDocOverrides?.[viewingTx.id]}
                   showEditor={showBuktiEditor}

@@ -112,6 +112,39 @@ export function isHonorOrUpahTransaction(
   return false;
 }
 
+export const KONSUMSI_KODE_REKENING = [
+  '5.1.02.01.01.0055',
+  '5.1.02.01.01.0052',
+  '5.1.02.01.01.0053',
+  '5.1.02.01.01.0056',
+  '5.1.02.01.01.0057',
+  '5.1.02.01.01.0058',
+] as const;
+
+const KONSUMSI_KODE_SET = new Set<string>(KONSUMSI_KODE_REKENING);
+
+export function isKonsumsiTransaction(
+  tx: Pick<RealisasiTransaction, 'items'> | null | undefined
+): boolean {
+  if (!tx || !Array.isArray(tx.items) || tx.items.length === 0) return false;
+  return tx.items.some((it) => {
+    const rek = (it.kodeRekening || '').replace(/\s+/g, '');
+    if (rek && KONSUMSI_KODE_SET.has(rek)) return true;
+    const ang = (it.kodeAnggaran || '').replace(/\s+/g, '');
+    if (!ang) return false;
+    for (const code of KONSUMSI_KODE_REKENING) {
+      if (ang.includes(code)) return true;
+    }
+    return false;
+  });
+}
+
+export interface DaftarHadirPesertaEntry {
+  id: string;
+  nama: string;
+  jabatan: string;
+}
+
 export interface RealisasiAnalysisDraftItem {
   key: string; // `${itemId}__${bulan}`
   itemId: string;
@@ -357,6 +390,19 @@ export interface BuktiPengadaanOverride {
   nomorKuitansi?: string;
   // Per-item kondisi rusak override keyed by item.key
   itemRusak?: Record<string, number>;
+  // Dokumen tambahan khusus Konsumsi (Undangan Rapat, Daftar Hadir, Foto Kegiatan)
+  undanganNomor?: string;
+  undanganSifat?: string;
+  undanganLampiran?: string;
+  undanganPerihal?: string;
+  undanganTujuan?: string;
+  undanganTanggal?: string; // YYYY-MM-DD
+  rapatHariTanggal?: string; // YYYY-MM-DD
+  rapatWaktu?: string;
+  rapatTempat?: string;
+  rapatAgenda?: string;
+  daftarHadirPeserta?: DaftarHadirPesertaEntry[];
+  fotoKegiatanDataUrls?: string[];
 }
 
 export interface RealisasiStoreState {

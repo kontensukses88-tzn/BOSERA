@@ -4,12 +4,13 @@ import {
   BuktiPengadaanOverride,
   DokumenPerencanaanOverride,
   isHonorOrUpahTransaction,
+  isKonsumsiTransaction,
   isUpahKerjaTransaction,
   RealisasiTransaction,
   RealisasiVendor,
   StandingInstructionSettings,
 } from '../types/realisasi';
-import { SchoolProfile } from '../types/rkas';
+import { HonorEntry, SchoolProfile } from '../types/rkas';
 import {
   formatAngkaId,
   formatTanggalIndo,
@@ -17,6 +18,14 @@ import {
   terbilangRupiah,
 } from '../utils/terbilang';
 import { DokumenPerencanaanPrintBody } from './DokumenPerencanaanSheet';
+import {
+  buildDefaultDaftarHadirPeserta,
+  DocDaftarHadirRapat,
+  DocFotoKegiatan,
+  DocUndanganRapat,
+  KonsumsiDocEditorPanel,
+  resolveKonsumsiDocData,
+} from './dokumen/DokumenKonsumsiPages';
 
 const MONTH_NAMES_HONOR = [
   'Januari',
@@ -58,7 +67,10 @@ export type BuktiPengadaanDocId =
   | 'INVOICE'
   | 'KUITANSI'
   | 'PERENCANAAN'
-  | 'DAFTAR_HONOR';
+  | 'DAFTAR_HONOR'
+  | 'UNDANGAN_RAPAT'
+  | 'DAFTAR_HADIR'
+  | 'FOTO_KEGIATAN';
 
 interface SuiteProps {
   activeDoc: BuktiPengadaanDocId;
@@ -66,6 +78,8 @@ interface SuiteProps {
   school: SchoolProfile;
   vendor?: RealisasiVendor;
   siSettings: StandingInstructionSettings;
+  honorEntries?: HonorEntry[];
+  isSiplahMode?: boolean;
   override?: BuktiPengadaanOverride;
   perencanaanOverride?: DokumenPerencanaanOverride;
   showEditor: boolean;
@@ -1838,6 +1852,8 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
   school,
   vendor,
   siSettings,
+  honorEntries,
+  isSiplahMode = false,
   override,
   perencanaanOverride,
   showEditor,
@@ -1846,14 +1862,15 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
   onResetOverride,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fotoKegiatanInputRef = useRef<HTMLInputElement | null>(null);
   const data = useMemo(
     () => resolveBuktiData(transaction, school, vendor, siSettings, override),
     [transaction, school, vendor, siSettings, override]
   );
 
   const isHonorOrUpah = useMemo(
-    () => isHonorOrUpahTransaction(transaction),
-    [transaction]
+    () => !isSiplahMode && isHonorOrUpahTransaction(transaction),
+    [isSiplahMode, transaction]
   );
   const isUpahOnly = useMemo(
     () =>
@@ -1863,16 +1880,25 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
       !(transaction.jenisTransaksi || '').toLowerCase().includes('honor'),
     [isHonorOrUpah, transaction]
   );
+  const isKonsumsi = useMemo(
+    () => isKonsumsiTransaction(transaction),
+    [transaction]
+  );
+  const defaultDaftarHadir = useMemo(
+    () => buildDefaultDaftarHadirPeserta(siSettings, school, honorEntries),
+    [siSettings, school, honorEntries]
+  );
+  const konsumsiData = useMemo(
+    () => resolveKonsumsiDocData(transaction, school, siSettings, override, honorEntries),
+    [transaction, school, siSettings, override, honorEntries]
+  );
 
   const hasOverride = Boolean(override && Object.keys(override).length > 0);
   const patch = (p: Partial<BuktiPengadaanOverride>) => {
     onChangeOverride({ ...(override || {}), ...p });
   };
 
-  const handleUploadBastImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
+  const compressImageFiles = async (files: File[]): Promise<string[]> => {
     const compressFile = (file: File): Promise<string> =>
       new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -1898,11 +1924,32 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
         };
         reader.readAsDataURL(file);
       });
+    return Promise.all(files.slice(0, 6).map(compressFile));
+  };
+
+  const handleUploadBastImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
     try {
-      const encoded = await Promise.all(files.slice(0, 6).map(compressFile));
+      const encoded = await compressImageFiles(files);
       const existing = override?.gambarBastDataUrls || [];
       patch({ gambarBastDataUrls: [...existing, ...encoded] });
+    } catch {
+      // Ignore failed file
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadFotoKegiatan = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    try {
+      const encoded = await compressImageFiles(files);
+      const existing = override?.fotoKegiatanDataUrls || [];
+      patch({ fotoKegiatanDataUrls: [...existing, ...encoded] });
     } catch {
       // Ignore failed file
     } finally {
@@ -1915,24 +1962,58 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
     patch({ gambarBastDataUrls: next });
   };
 
+  const handleRemoveFotoKegiatan = (idx: number) => {
+    const next = (override?.fotoKegiatanDataUrls || []).filter((_, i) => i !== idx);
+    patch({ fotoKegiatanDataUrls: next });
+  };
+
   return (
     <div className="space-y-4">
       {/* Screen-only toolbar */}
       <div className="no-print flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
         <div className="text-[11px] text-slate-600">
-          {isHonorOrUpah ? (
+          {isSiplahMode && isKonsumsi ? (
+            <>
+              Format khusus <strong>Konsumsi (SIPLah)</strong>:{' '}
+              <strong>Dokumen Perencanaan, Undangan Rapat, Daftar Hadir, &amp; Foto Kegiatan</strong> · A4 Portrait Margin 1,5 cm.
+            </>
+          ) : isHonorOrUpah ? (
             <>
               Format khusus <strong>{isUpahOnly ? 'Upah Kerja' : 'Honor & Upah Kerja'}</strong>:{' '}
-              <strong>Dokumen Perencanaan, Daftar Penerima (kolom Tanda Tangan), & Kuitansi</strong> · A4 Portrait Margin 1,5 cm.
+              <strong>Dokumen Perencanaan, Daftar Penerima (kolom Tanda Tangan), &amp; Kuitansi</strong>
+              {isKonsumsi ? ', + Undangan Rapat, Daftar Hadir & Foto Kegiatan' : ''} · A4 Portrait Margin 1,5 cm.
             </>
           ) : (
             <>
-              Format <strong>A4 Portrait · Margin 1,5 cm · Fit all columns on one page</strong>. Data otomatis dari transaksi, vendor, dan profil sekolah.
+              Format <strong>A4 Portrait · Margin 1,5 cm · Fit all columns on one page</strong>.
+              {isKonsumsi
+                ? ' Termasuk bukti tambahan Konsumsi: Undangan Rapat, Daftar Hadir, & Foto Kegiatan.'
+                : ' Data otomatis dari transaksi, vendor, dan profil sekolah.'}
             </>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          {!isHonorOrUpah && (
+        <div className="flex flex-wrap items-center gap-2">
+          {isKonsumsi && (
+            <>
+              <input
+                ref={fotoKegiatanInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleUploadFotoKegiatan}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fotoKegiatanInputRef.current?.click()}
+                className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium text-amber-950 bg-amber-50 border border-amber-300 rounded hover:bg-amber-100"
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>Upload Foto Kegiatan ({konsumsiData.fotoKegiatanDataUrls.length})</span>
+              </button>
+            </>
+          )}
+          {!isHonorOrUpah && !isSiplahMode && (
             <>
               <input
                 ref={fileInputRef}
@@ -2032,7 +2113,7 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
         </div>
       )}
 
-      {showEditor && !isHonorOrUpah && (
+      {showEditor && !isHonorOrUpah && !isSiplahMode && (
         <div className="no-print p-4 bg-blue-50/50 border border-blue-200 rounded-lg space-y-3 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
@@ -2236,10 +2317,45 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
         </div>
       )}
 
+      {/* Konsumsi Meeting Docs Inline Editor */}
+      {showEditor && isKonsumsi && (
+        <KonsumsiDocEditorPanel
+          data={konsumsiData}
+          defaultPeserta={defaultDaftarHadir}
+          onPatch={patch}
+          onUploadPhotos={handleUploadFotoKegiatan}
+        />
+      )}
+
       {/* Printable A4 Portrait Sheets */}
       <div className="doc-print-root flex flex-col items-center gap-5 bg-slate-200/70 p-2.5 sm:p-4 rounded-lg overflow-x-auto touch-scroll-x print:bg-white print:p-0 print:gap-0 print:block print:overflow-visible">
         <div className="flex flex-col items-center gap-5 doc-preview-responsive print:contents">
-        {isHonorOrUpah ? (
+        {isSiplahMode ? (
+          <>
+            {activeDoc === 'ALL' && (
+              <DokumenPerencanaanPrintBody
+                transaction={transaction}
+                school={school}
+                vendor={vendor}
+                settings={siSettings}
+                override={perencanaanOverride}
+                asDocSheet
+              />
+            )}
+            {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'UNDANGAN_RAPAT') && (
+              <DocUndanganRapat data={konsumsiData} />
+            )}
+            {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'DAFTAR_HADIR') && (
+              <DocDaftarHadirRapat data={konsumsiData} />
+            )}
+            {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'FOTO_KEGIATAN') && (
+              <DocFotoKegiatan
+                data={konsumsiData}
+                onRemoveImage={handleRemoveFotoKegiatan}
+              />
+            )}
+          </>
+        ) : isHonorOrUpah ? (
           <>
             {activeDoc === 'ALL' && (
               <DokumenPerencanaanPrintBody
@@ -2265,6 +2381,18 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
                 honorMode={isUpahOnly ? 'UPAH' : 'HONOR'}
               />
             )}
+            {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'UNDANGAN_RAPAT') && (
+              <DocUndanganRapat data={konsumsiData} />
+            )}
+            {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'DAFTAR_HADIR') && (
+              <DocDaftarHadirRapat data={konsumsiData} />
+            )}
+            {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'FOTO_KEGIATAN') && (
+              <DocFotoKegiatan
+                data={konsumsiData}
+                onRemoveImage={handleRemoveFotoKegiatan}
+              />
+            )}
           </>
         ) : (
           <>
@@ -2282,6 +2410,18 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
             )}
             {(activeDoc === 'ALL' || activeDoc === 'KUITANSI') && (
               <DocKuitansi data={data} tx={transaction} />
+            )}
+            {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'UNDANGAN_RAPAT') && (
+              <DocUndanganRapat data={konsumsiData} />
+            )}
+            {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'DAFTAR_HADIR') && (
+              <DocDaftarHadirRapat data={konsumsiData} />
+            )}
+            {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'FOTO_KEGIATAN') && (
+              <DocFotoKegiatan
+                data={konsumsiData}
+                onRemoveImage={handleRemoveFotoKegiatan}
+              />
             )}
           </>
         )}
