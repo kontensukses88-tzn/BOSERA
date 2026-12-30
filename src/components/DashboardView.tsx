@@ -315,80 +315,80 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5 w-full lg:w-auto shrink-0">
             {!isLocked && stats.canLock && (
               <button
                 type="button"
                 onClick={onLockBudget}
-                className="inline-flex items-center gap-2 h-10 px-4 text-xs font-semibold bg-emerald-500 text-white rounded-lg hover:bg-emerald-400 transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 text-xs font-semibold bg-emerald-500 text-white rounded-lg hover:bg-emerald-400 transition-colors whitespace-nowrap"
               >
-                <Lock className="w-4 h-4" />
+                <Lock className="w-4 h-4 shrink-0" />
                 <span>Kunci Anggaran</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => onNavigate(isLocked ? 'realisasi' : 'worksheet')}
-              className="inline-flex items-center gap-2 h-10 px-4 text-xs font-semibold bg-white text-slate-900 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 text-xs font-semibold bg-white text-slate-900 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
             >
               {isLocked ? (
                 <>
-                  <Wallet className="w-4 h-4 text-emerald-700" />
+                  <Wallet className="w-4 h-4 text-emerald-700 shrink-0" />
                   <span>Buka Realisasi Anggaran</span>
                 </>
               ) : (
                 <>
-                  <Table2 className="w-4 h-4 text-blue-900" />
+                  <Table2 className="w-4 h-4 text-blue-900 shrink-0" />
                   <span>Buka Kertas Kerja RKAS</span>
                 </>
               )}
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
         </div>
       </section>
 
       {/* 4-Column Financial KPI Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Total Pagu Anggaran</span>
-            <Building2 className="w-4 h-4 text-indigo-600" />
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-1.5 sm:space-y-2 min-w-0">
+          <div className="flex items-start justify-between gap-1 text-[11px] sm:text-xs text-slate-500">
+            <span className="leading-snug">Total Pagu Anggaran</span>
+            <Building2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600 shrink-0 mt-0.5" />
           </div>
-          <div className="text-xl font-bold font-mono-num text-slate-900">
+          <div className="text-[13px] sm:text-xl font-bold font-mono-num text-slate-900 tracking-tight truncate" title={formatRupiah(stats.totalPagu)}>
             {formatRupiah(stats.totalPagu)}
           </div>
-          <div className="text-[11px] text-slate-500 font-mono-num">
+          <div className="text-[10px] sm:text-[11px] text-slate-500 font-mono-num truncate">
             T1 {formatCompactRp(stats.paguT1)} · T2 {formatCompactRp(stats.paguT2)}
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Rencana Belanja RKAS</span>
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-1.5 sm:space-y-2 min-w-0">
+          <div className="flex items-start justify-between gap-1 text-[11px] sm:text-xs text-slate-500">
+            <span className="leading-snug">Rencana Belanja RKAS</span>
             {isLocked ? (
-              <Lock className="w-4 h-4 text-emerald-600" />
+              <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 shrink-0 mt-0.5" />
             ) : (
-              <LockOpen className="w-4 h-4 text-amber-600" />
+              <LockOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 shrink-0 mt-0.5" />
             )}
           </div>
-          <div className="text-xl font-bold font-mono-num text-slate-900">
+          <div className="text-[13px] sm:text-xl font-bold font-mono-num text-slate-900 tracking-tight truncate" title={formatRupiah(stats.totalBelanja)}>
             {formatRupiah(stats.totalBelanja)}
           </div>
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-x-1 text-[10px] sm:text-[11px]">
             <span className={stats.selisih === 0 ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
-              {stats.selisih === 0 ? 'Seimbang (Rp 0)' : `Selisih ${formatCompactRp(stats.selisih)}`}
+              {stats.selisih === 0 ? 'Seimbang' : `Selisih ${formatCompactRp(stats.selisih)}`}
             </span>
             <span className="text-slate-500 font-mono-num">{stats.persenBelanja.toFixed(1)}%</span>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Realisasi Belanja</span>
-            <Wallet className="w-4 h-4 text-emerald-600" />
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-1.5 sm:space-y-2 min-w-0">
+          <div className="flex items-start justify-between gap-1 text-[11px] sm:text-xs text-slate-500">
+            <span className="leading-snug">Realisasi Belanja</span>
+            <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 shrink-0 mt-0.5" />
           </div>
-          <div className="text-xl font-bold font-mono-num text-emerald-800">
+          <div className="text-[13px] sm:text-xl font-bold font-mono-num text-emerald-800 tracking-tight truncate" title={formatRupiah(stats.totalRealisasi)}>
             {formatRupiah(stats.totalRealisasi)}
           </div>
           <div className="space-y-1">
@@ -398,27 +398,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 style={{ width: `${Math.min(100, stats.persenRealisasi)}%` }}
               />
             </div>
-            <div className="flex justify-between text-[11px] text-slate-500 font-mono-num">
-              <span>{stats.txs.length} transaksi · {stats.vendorCount} vendor</span>
+            <div className="flex flex-wrap justify-between gap-x-1 text-[10px] sm:text-[11px] text-slate-500 font-mono-num">
+              <span>{stats.txs.length} trx · {stats.vendorCount} vendor</span>
               <span>{stats.persenRealisasi.toFixed(1)}%</span>
             </div>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Saldo Kas Tersedia</span>
-            <Banknote className="w-4 h-4 text-teal-600" />
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-1.5 sm:space-y-2 min-w-0">
+          <div className="flex items-start justify-between gap-1 text-[11px] sm:text-xs text-slate-500">
+            <span className="leading-snug">Saldo Kas Tersedia</span>
+            <Banknote className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-teal-600 shrink-0 mt-0.5" />
           </div>
           <div
-            className={`text-xl font-bold font-mono-num ${
+            className={`text-[13px] sm:text-xl font-bold font-mono-num tracking-tight truncate ${
               stats.saldoKas < 0 ? 'text-red-700' : 'text-slate-900'
             }`}
+            title={formatRupiah(stats.saldoKas)}
           >
             {formatRupiah(stats.saldoKas)}
           </div>
-          <div className="text-[11px] text-slate-500 font-mono-num">
-            Dana diterima: {formatCompactRp(stats.totalTerima)}
+          <div className="text-[10px] sm:text-[11px] text-slate-500 font-mono-num truncate">
+            Diterima: {formatCompactRp(stats.totalTerima)}
           </div>
         </div>
       </section>
@@ -436,7 +437,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
           {moduleCards.map((mod) => {
             const Icon = mod.icon;
             return (
@@ -444,25 +445,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 key={mod.id}
                 type="button"
                 onClick={() => onNavigate(mod.id)}
-                className={`group text-left bg-white border border-slate-200 ${mod.hoverBorder} rounded-xl p-4 flex flex-col gap-3 hover:shadow-md transition-all`}
+                className={`group text-left bg-white border border-slate-200 ${mod.hoverBorder} rounded-xl p-3 sm:p-4 flex flex-col gap-2 sm:gap-3 hover:shadow-md transition-all min-w-0`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${mod.iconWrap}`}
+                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center shrink-0 ${mod.iconWrap}`}
                   >
                     <Icon className="w-4 h-4" />
                   </div>
-                  <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-300 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
-                <div className="space-y-1 flex-1">
-                  <div className="text-sm font-semibold text-slate-900 leading-snug">
+                <div className="space-y-1 flex-1 min-w-0">
+                  <div className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">
                     {mod.title}
                   </div>
-                  <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">
+                  <p className="text-[10px] sm:text-[11px] text-slate-500 leading-relaxed line-clamp-2">
                     {mod.desc}
                   </p>
                 </div>
-                <div className={`text-[11px] font-medium font-mono-num pt-2 border-t border-slate-100 ${mod.accentText}`}>
+                <div className={`text-[10px] sm:text-[11px] font-medium font-mono-num pt-1.5 sm:pt-2 border-t border-slate-100 truncate ${mod.accentText}`}>
                   {mod.metric}
                 </div>
               </button>
@@ -472,7 +473,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {/* 12-Month Plan vs Realization Visual Chart */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-slate-900">
@@ -482,17 +483,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Perbandingan rencana bulanan RKAS terhadap transaksi realisasi yang sudah tercatat.
             </p>
           </div>
-          <div className="flex items-center gap-4 text-[11px] text-slate-600">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block" />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block shrink-0" />
               Rencana Tahap 1
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500 inline-block" />
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500 inline-block shrink-0" />
               Rencana Tahap 2
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" />
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block shrink-0" />
               Realisasi
             </span>
           </div>
@@ -558,8 +559,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         {/* Recent Realisasi Transactions */}
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
-            <div>
+          <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900">Transaksi Realisasi Terbaru</h3>
               <p className="text-[11px] text-slate-500">
                 {stats.queueCount > 0
@@ -570,7 +571,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('realisasi')}
-              className="text-xs font-semibold text-blue-900 hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-blue-900 hover:underline whitespace-nowrap shrink-0"
             >
               Lihat semua
             </button>
@@ -579,7 +580,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {recentTxs.map((tx) => (
               <div
                 key={tx.id}
-                className="px-5 py-3 flex items-center justify-between gap-3 text-xs hover:bg-slate-50"
+                className="px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3 text-xs hover:bg-slate-50"
               >
                 <div className="min-w-0">
                   <div className="font-semibold text-slate-900 truncate">{tx.vendorNama}</div>
@@ -593,7 +594,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             ))}
             {recentTxs.length === 0 && (
-              <div className="px-5 py-10 text-center space-y-2">
+              <div className="px-4 sm:px-5 py-8 sm:py-10 text-center space-y-2">
                 <div className="text-xs text-slate-500">
                   Belum ada transaksi realisasi yang dicatat.
                 </div>
@@ -611,9 +612,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Tahap 1 vs Tahap 2 Progress */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 flex flex-col justify-between gap-4 sm:gap-5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900">
                 Pencairan &amp; Serapan per Tahap
               </h3>
@@ -624,7 +625,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('realisasi')}
-              className="text-xs font-semibold text-blue-900 hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-blue-900 hover:underline whitespace-nowrap shrink-0"
             >
               Kelola dana
             </button>
@@ -633,14 +634,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="space-y-4">
             {/* Tahap 1 */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
                 <span className="font-semibold text-blue-900">Tahap 1 (Januari – Juni)</span>
-                <span className="font-mono-num text-slate-600">
+                <span className="font-mono-num text-slate-600 text-[11px] sm:text-xs">
                   Pagu {formatRupiah(stats.paguT1)}
                 </span>
               </div>
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-slate-500 font-mono-num">
+                <div className="flex justify-between gap-2 text-[11px] text-slate-500 font-mono-num">
                   <span>Dana Diterima</span>
                   <span className="text-blue-800 font-medium">{formatRupiah(stats.terimaT1)}</span>
                 </div>
@@ -654,7 +655,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               </div>
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-slate-500 font-mono-num">
+                <div className="flex justify-between gap-2 text-[11px] text-slate-500 font-mono-num">
                   <span>Realisasi Belanja</span>
                   <span className="text-emerald-700 font-medium">{formatRupiah(stats.realT1)}</span>
                 </div>
@@ -673,9 +674,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             {/* Tahap 2 */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
                 <span className="font-semibold text-indigo-900">Tahap 2 (Juli – Desember)</span>
-                <span className="font-mono-num text-slate-600">
+                <span className="font-mono-num text-slate-600 text-[11px] sm:text-xs">
                   Pagu {formatRupiah(stats.paguT2)}
                 </span>
               </div>

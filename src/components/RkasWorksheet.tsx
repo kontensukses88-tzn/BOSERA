@@ -9,6 +9,7 @@ import {
   ChevronsUpDown,
   Copy,
   FileUp,
+  LayoutList,
   Lock,
   MessageSquareText,
   MessageSquareWarning,
@@ -17,6 +18,8 @@ import {
   RotateCcw,
   Save,
   Search,
+  SlidersHorizontal,
+  Table2,
   Trash2,
   X,
 } from 'lucide-react';
@@ -177,6 +180,8 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   const [collapsedNodes, setCollapsedNodes] = useState<Record<string, boolean>>({});
   const [collapseMenuOpen, setCollapseMenuOpen] = useState(false);
   const [resetMenuOpen, setResetMenuOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [mobileViewMode, setMobileViewMode] = useState<'CARD' | 'TABLE'>('CARD');
   const [confirmResetMode, setConfirmResetMode] = useState<WorksheetResetMode | null>(null);
   const [processingReset, setProcessingReset] = useState(false);
   const [worksheetNotice, setWorksheetNotice] = useState<string | null>(null);
@@ -912,9 +917,76 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   return (
     <div className="flex flex-col flex-1 min-h-0">
       {/* Toolbar */}
-      <div className="relative z-20 lg:z-50 px-3 sm:px-4 py-2 sm:py-1.5 bg-white border-b border-slate-200 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 shrink-0">
-        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 min-w-0 w-full xl:w-auto">
-          <div className="relative flex items-center gap-1 flex-1 sm:flex-none min-w-[160px]">
+      <div className="relative z-20 lg:z-50 px-3 sm:px-4 py-2 sm:py-1.5 bg-white border-b border-slate-200 flex flex-col md:flex-row md:flex-wrap xl:flex-nowrap md:items-center md:justify-between gap-2 shrink-0">
+        {/* Mobile compact top row (< md) */}
+        <div className="flex md:hidden items-center gap-1.5 w-full">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Cari barang, kode..."
+              aria-label="Filter barang, kode rekening, atau kegiatan"
+              className="w-full h-9 pl-8 pr-7 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:bg-white focus:border-blue-900"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="Hapus pencarian"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            aria-expanded={mobileFiltersOpen}
+            className={`inline-flex items-center gap-1 h-9 px-2.5 text-xs font-medium rounded-lg border shrink-0 whitespace-nowrap ${
+              mobileFiltersOpen || snpFilter !== 'ALL' || onlyPrioritas || semesterScope !== 'ALL' || realizationFilter !== 'ALL'
+                ? 'bg-blue-50 text-blue-900 border-blue-300'
+                : 'bg-white text-slate-700 border-slate-300'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>Filter</span>
+          </button>
+
+          <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-lg shrink-0">
+            <button
+              type="button"
+              aria-label="Tampilan Kartu"
+              onClick={() => setMobileViewMode('CARD')}
+              className={`h-8 px-2 inline-flex items-center gap-1 text-[11px] font-medium rounded-md ${
+                mobileViewMode === 'CARD' ? 'bg-white text-blue-900 shadow-sm' : 'text-slate-500'
+              }`}
+            >
+              <LayoutList className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Tampilan Tabel"
+              onClick={() => setMobileViewMode('TABLE')}
+              className={`h-8 px-2 inline-flex items-center gap-1 text-[11px] font-medium rounded-md ${
+                mobileViewMode === 'TABLE' ? 'bg-white text-blue-900 shadow-sm' : 'text-slate-500'
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Filter controls: always visible on md+, collapsible on mobile */}
+        <div
+          className={`${
+            mobileFiltersOpen ? 'flex' : 'hidden md:flex'
+          } flex-wrap lg:flex-nowrap items-center gap-1.5 min-w-0 w-full xl:w-auto pt-1 md:pt-0 border-t border-slate-100 md:border-t-0`}
+        >
+          <div className="hidden md:flex relative items-center gap-1 flex-1 sm:flex-none min-w-[160px]">
             <div className="relative flex-1 sm:flex-none">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
@@ -923,7 +995,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Cari barang, rekening..."
                 aria-label="Filter barang, kode rekening, atau kegiatan"
-                className="w-full sm:w-44 2xl:w-56 h-9 sm:h-8 pl-8 pr-2.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-900"
+                className="w-full sm:w-44 2xl:w-56 h-8 pl-8 pr-2.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-900"
               />
             </div>
             {searchTerm && (
@@ -941,7 +1013,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
             aria-label="Filter Standar Nasional (SNP)"
             value={snpFilter}
             onChange={(e) => setSnpFilter(e.target.value)}
-            className="h-8 px-2 max-w-[165px] 2xl:max-w-[210px] truncate text-xs bg-white border border-slate-300 rounded-md text-slate-800"
+            className="h-8 px-2 flex-1 md:flex-none max-w-full md:max-w-[165px] 2xl:max-w-[210px] truncate text-xs bg-white border border-slate-300 rounded-md text-slate-800"
           >
             <option value="ALL">Semua SNP</option>
             {snpOptions.map((s) => (
@@ -1083,7 +1155,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                   onClick={() => setCollapseMenuOpen(false)}
                   aria-hidden="true"
                 />
-                <div className="absolute left-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-xl z-[60] py-1.5 text-xs">
+                <div className="absolute left-0 mt-1.5 w-72 max-w-[calc(100vw-1.5rem)] bg-white border border-slate-200 rounded-xl shadow-xl z-[60] py-1.5 text-xs">
                   <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500 border-b border-slate-100">
                     Buka / Tutup Baris Hierarki
                   </div>
@@ -1183,7 +1255,11 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div
+          className={`${
+            mobileFiltersOpen ? 'flex' : 'hidden md:flex'
+          } flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 w-full md:w-auto`}
+        >
           {role !== 'bendahara' && (
             <span className="text-[11px] text-slate-600 whitespace-nowrap">
               Mode {role === 'kepsek' ? 'Peninjauan Kepsek' : 'Baca-Saja Pengawas'}
@@ -1195,7 +1271,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
             </span>
           )}
           {canEditAmounts && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
               <div className="relative">
                 <button
                   type="button"
@@ -1215,7 +1291,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                       onClick={() => setResetMenuOpen(false)}
                       aria-hidden="true"
                     />
-                    <div className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-xl z-[60] py-1.5 text-xs">
+                    <div className="absolute left-0 md:left-auto md:right-0 mt-1.5 w-72 max-w-[calc(100vw-1.5rem)] bg-white border border-slate-200 rounded-xl shadow-xl z-[60] py-1.5 text-xs">
                       <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500 border-b border-slate-100">
                         Reset / Hapus Kertas Kerja
                       </div>
@@ -1549,8 +1625,261 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
           </div>
         </div>
       ) : (
-        /* Horizontal & Vertical Scrollable RBK Matrix with Sticky Frozen Header & Left Columns */
-        <div className="flex-1 min-h-[60vh] md:min-h-[260px] overflow-auto rkas-scroll bg-white relative z-0">
+        <>
+        {/* Mobile Card View (< md, default) */}
+        {mobileViewMode === 'CARD' && (
+          <div className="md:hidden flex-1 overflow-y-auto bg-slate-50 p-3 space-y-3">
+            {hierarchy.map((snp) => {
+              const snpKey = `snp_${snp.kode}`;
+              const snpCollapsed = !!collapsedNodes[snpKey];
+              return (
+                <section
+                  key={`m-${snpKey}`}
+                  className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleNode(snpKey)}
+                    className="w-full px-3.5 py-2.5 bg-blue-900 text-white flex items-center justify-between gap-2 text-left"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {snpCollapsed ? (
+                        <ChevronRight className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-mono-num text-blue-200 leading-none">
+                          SNP {snp.kode}
+                        </div>
+                        <div className="text-xs font-semibold truncate mt-0.5">{snp.nama}</div>
+                      </div>
+                    </div>
+                    <div className="text-xs font-mono-num font-bold whitespace-nowrap shrink-0">
+                      {formatRupiah(snp.tot)}
+                    </div>
+                  </button>
+
+                  {!snpCollapsed && (
+                    <div className="divide-y divide-slate-200">
+                      {Array.from(snp.komponens.values())
+                        .sort((a, b) => a.kode.localeCompare(b.kode))
+                        .map((komp) =>
+                          Array.from(komp.kegiatans.values())
+                            .sort((a, b) => a.kode.localeCompare(b.kode))
+                            .map((keg) => {
+                              const kegKey = `keg_${keg.kode}`;
+                              const kegCollapsed = !!collapsedNodes[kegKey];
+                              const isKegPrioritas = keg.items.some(
+                                (it) =>
+                                  (it.uraian_custom || '').toLowerCase().includes('[pbd prioritas]') ||
+                                  it.id.toLowerCase().includes('pbd_prio')
+                              );
+                              return (
+                                <div key={`m-${kegKey}`} className="bg-white">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleNode(kegKey)}
+                                    className={`w-full px-3 py-2 flex items-center justify-between gap-2 text-left border-b border-slate-100 ${
+                                      isKegPrioritas
+                                        ? 'bg-orange-100/80 text-orange-950'
+                                        : 'bg-emerald-50/90 text-emerald-950'
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-mono-num text-[10px] font-bold opacity-80">
+                                          {keg.kode}
+                                        </span>
+                                        {isKegPrioritas && (
+                                          <span className="px-1 py-px text-[9px] font-bold uppercase bg-orange-600 text-white rounded">
+                                            Prioritas
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="text-[11px] font-semibold leading-snug mt-0.5 line-clamp-2">
+                                        {keg.uraian}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <span className="text-[11px] font-mono-num font-bold">
+                                        {formatRupiah(keg.tot)}
+                                      </span>
+                                      {kegCollapsed ? (
+                                        <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                                      ) : (
+                                        <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+                                      )}
+                                    </div>
+                                  </button>
+
+                                  {!kegCollapsed && (
+                                    <div className="divide-y divide-slate-100">
+                                      {keg.items.map((item) => {
+                                        const spec = getRowSpec(item);
+                                        const realizedLock = realizedItemLocks[item.id];
+                                        const hasLockedMonths = Boolean(
+                                          realizedLock && realizedLock.months.length > 0
+                                        );
+                                        const allMonthsLocked = Boolean(
+                                          realizedLock && realizedLock.months.length >= 12
+                                        );
+                                        const activeMonths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(
+                                          (m) => getMonthEffectiveVol(item.months[String(m)]) > 0
+                                        );
+                                        const totalVol = activeMonths.reduce(
+                                          (acc, m) => acc + getMonthEffectiveVol(item.months[String(m)]),
+                                          0
+                                        );
+                                        return (
+                                          <div key={`m-item-${item.id}`} className="p-3 space-y-2">
+                                            <div className="flex items-start justify-between gap-2">
+                                              <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono-num text-slate-500">
+                                                  <span>{item.kode_rekening}</span>
+                                                  <span>·</span>
+                                                  <span>{item.sumber_dana}</span>
+                                                  {hasLockedMonths && (
+                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded bg-emerald-100 text-emerald-800 font-semibold font-sans">
+                                                      <Lock className="w-2.5 h-2.5" />
+                                                      Terealisasi
+                                                    </span>
+                                                  )}
+                                                  {item.status_revisi === 'perlu_revisi' && (
+                                                    <span className="px-1.5 py-px rounded bg-amber-100 text-amber-800 font-semibold font-sans">
+                                                      Revisi
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                <div className="text-xs font-semibold text-slate-900 leading-snug mt-0.5">
+                                                  {item.nama_barang}
+                                                </div>
+                                                <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
+                                                  {formatNumber(totalVol)} {spec.sat} × {formatRupiah(spec.cost)}
+                                                </div>
+                                              </div>
+                                              <div className="text-right shrink-0">
+                                                <div className="text-xs font-bold font-mono-num text-blue-950">
+                                                  {formatRupiah(item.total_tahap_1 + item.total_tahap_2)}
+                                                </div>
+                                                <div className="text-[10px] font-mono-num text-slate-500 mt-0.5">
+                                                  T1 {formatRupiah(item.total_tahap_1)}
+                                                </div>
+                                                <div className="text-[10px] font-mono-num text-slate-500">
+                                                  T2 {formatRupiah(item.total_tahap_2)}
+                                                </div>
+                                              </div>
+                                            </div>
+
+                                            {activeMonths.length > 0 && (
+                                              <div className="flex flex-wrap gap-1">
+                                                {activeMonths.map((m) => {
+                                                  const mLocked = Boolean(
+                                                    realizedLock?.monthLocks?.[m]
+                                                  );
+                                                  return (
+                                                    <span
+                                                      key={m}
+                                                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono-num font-medium ${
+                                                        mLocked
+                                                          ? 'bg-emerald-100 text-emerald-900'
+                                                          : m <= 6
+                                                          ? 'bg-blue-50 text-blue-900'
+                                                          : 'bg-teal-50 text-teal-900'
+                                                      }`}
+                                                    >
+                                                      {MONTH_SHORT[m - 1]}: {formatNumber(getMonthEffectiveVol(item.months[String(m)]))}
+                                                    </span>
+                                                  );
+                                                })}
+                                              </div>
+                                            )}
+
+                                            <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-slate-100">
+                                              {canEditAmounts && (
+                                                <>
+                                                  {!hasLockedMonths && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => openEditItemModal(item)}
+                                                      className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium text-slate-700 bg-slate-100 rounded-md hover:bg-slate-200"
+                                                    >
+                                                      <Pencil className="w-3 h-3" />
+                                                      <span>Edit</span>
+                                                    </button>
+                                                  )}
+                                                  {!allMonthsLocked && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => onOpenQuickDistribute(item)}
+                                                      className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium text-blue-900 bg-blue-50 rounded-md hover:bg-blue-100"
+                                                    >
+                                                      <CalendarRange className="w-3 h-3" />
+                                                      <span>Bulan</span>
+                                                    </button>
+                                                  )}
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => openDuplicateItemModal(item)}
+                                                    aria-label="Duplikat rincian"
+                                                    className="inline-flex items-center justify-center h-7 w-7 text-emerald-800 bg-emerald-50 rounded-md hover:bg-emerald-100"
+                                                  >
+                                                    <Copy className="w-3.5 h-3.5" />
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => openNoteModal(item)}
+                                                    aria-label="Catatan"
+                                                    className="inline-flex items-center justify-center h-7 w-7 text-slate-600 bg-slate-100 rounded-md hover:bg-slate-200"
+                                                  >
+                                                    <MessageSquareText className="w-3.5 h-3.5" />
+                                                  </button>
+                                                  {!hasLockedMonths && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => setDeleteConfirmItem(item)}
+                                                      aria-label="Hapus rincian"
+                                                      className="inline-flex items-center justify-center h-7 w-7 text-red-700 bg-red-50 rounded-md hover:bg-red-100"
+                                                    >
+                                                      <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                  )}
+                                                </>
+                                              )}
+                                              {!canEditAmounts && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => openNoteModal(item)}
+                                                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium text-slate-700 bg-slate-100 rounded-md"
+                                                >
+                                                  <MessageSquareText className="w-3 h-3" />
+                                                  <span>Catatan</span>
+                                                </button>
+                                              )}
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                        )}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Horizontal & Vertical Scrollable RBK Matrix with Sticky Frozen Header & Left Columns */}
+        <div
+          className={`${
+            mobileViewMode === 'TABLE' ? 'block' : 'hidden md:block'
+          } flex-1 min-h-[60vh] md:min-h-[260px] overflow-auto rkas-scroll bg-white relative z-0`}
+        >
           <table
             className="border-collapse table-fixed text-xs"
             style={{ width: `${tableWidthPx}px` }}
@@ -2386,6 +2715,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {/* Confirmation Dialog for Reset / Clear Worksheet */}

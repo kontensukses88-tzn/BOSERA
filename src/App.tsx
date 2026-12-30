@@ -473,7 +473,7 @@ export default function App() {
   const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Kertas Kerja RKAS';
 
   return (
-    <div className="min-h-screen md:h-dvh md:overflow-hidden print:block print:h-auto print:overflow-visible print:bg-white bg-slate-50 flex text-slate-900">
+    <div className="w-full max-w-full overflow-x-clip min-h-screen md:h-dvh md:overflow-hidden print:block print:h-auto print:overflow-visible print:bg-white bg-slate-50 flex text-slate-900">
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
@@ -640,7 +640,7 @@ export default function App() {
       </aside>
 
       {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen md:min-h-0 md:h-full print:block print:h-auto print:overflow-visible">
+      <div className="flex-1 flex flex-col w-full min-w-0 overflow-x-clip min-h-screen md:min-h-0 md:h-full print:block print:h-auto print:overflow-visible">
         {/* Top Header */}
         <header className="no-print sticky top-0 md:static h-12 lg:h-10 bg-white/95 backdrop-blur-sm md:bg-white border-b border-slate-200 px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 shrink-0 z-30">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">

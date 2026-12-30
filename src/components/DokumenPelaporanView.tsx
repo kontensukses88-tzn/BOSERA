@@ -441,22 +441,22 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
         ) : (
         <>
         {/* Top Row: Status + Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             {agg.isBalanced ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md leading-snug max-w-full">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>RKAS Seimbang ({formatRupiah(agg.totalBelanja)}) · Siap Cetak PDF</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200 rounded-md">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200 rounded-md leading-snug max-w-full">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  Selisih RKAS: {formatRupiah(agg.sisaTotal)} (Dokumen tetap dapat dipratinjau & diedit)
+                  Selisih RKAS: {formatRupiah(agg.sisaTotal)} (tetap dapat dipratinjau &amp; diedit)
                 </span>
               </span>
             )}
-            <span className="text-[11px] text-slate-500 whitespace-nowrap">
+            <span className="hidden sm:inline text-[11px] text-slate-500 whitespace-nowrap">
               A4 · Margin 1,5 cm · Fit to page
             </span>
             {saveToast && (
@@ -464,7 +464,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full lg:w-auto shrink-0">
             <input
               ref={fileInputRef}
               type="file"
@@ -478,7 +478,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
               title="Skala tampilan layar (tidak mempengaruhi hasil cetak PDF)"
               value={previewScale}
               onChange={(e) => setPreviewScale(Number(e.target.value))}
-              className="h-8 px-2 text-xs bg-white border border-slate-300 rounded-md text-slate-700"
+              className="h-9 sm:h-8 px-2 text-xs bg-white border border-slate-300 rounded-md text-slate-700 w-full sm:w-auto"
             >
               <option value={0.4}>Zoom 40%</option>
               <option value={0.5}>Zoom 50%</option>
@@ -488,12 +488,12 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
               <option value={1}>Zoom 100%</option>
             </select>
 
-            <div className="inline-flex items-center">
+            <div className="inline-flex items-center w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 title="Unggah logo sekolah / daerah dari perangkat (PNG, JPG, WebP, SVG — maks. 5 MB)"
-                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors ${
+                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-2.5 text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors ${
                   settings.logoDataUrl ? 'rounded-l-md border-r-0' : 'rounded-md'
                 }`}
               >
@@ -501,19 +501,19 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
                   <img
                     src={settings.logoDataUrl}
                     alt="Preview Logo"
-                    className="w-5 h-5 object-contain shrink-0"
+                    className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0"
                   />
                 ) : (
                   <Upload className="w-3.5 h-3.5 shrink-0" />
                 )}
-                <span>{settings.logoDataUrl ? 'Ganti Logo' : 'Upload Logo'}</span>
+                <span className="truncate">{settings.logoDataUrl ? 'Ganti Logo' : 'Upload Logo'}</span>
               </button>
               {settings.logoDataUrl && (
                 <button
                   type="button"
                   onClick={handleResetLogo}
                   title="Hapus logo kustom dan kembali ke logo default"
-                  className="inline-flex items-center justify-center h-8 px-2 text-red-700 bg-white border border-slate-300 rounded-r-md hover:bg-red-50 transition-colors"
+                  className="inline-flex items-center justify-center h-9 sm:h-8 px-2 text-red-700 bg-white border border-slate-300 rounded-r-md hover:bg-red-50 transition-colors shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -521,7 +521,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
             </div>
 
             <div
-              className="inline-flex items-center gap-1 h-8 px-2 bg-white border border-slate-300 rounded-md"
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-between sm:justify-start gap-1 h-9 sm:h-8 px-2 bg-white border border-slate-300 rounded-md"
               title="Atur ukuran logo pada seluruh dokumen (60%–220%)"
             >
               <button
@@ -529,7 +529,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
                 aria-label="Perkecil logo"
                 onClick={() => setLogoScale(logoScale - 10)}
                 disabled={logoScale <= 60}
-                className="p-0.5 text-slate-600 hover:text-slate-900 disabled:opacity-30"
+                className="p-0.5 text-slate-600 hover:text-slate-900 disabled:opacity-30 shrink-0"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
@@ -541,18 +541,18 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
                 step={5}
                 value={logoScale}
                 onChange={(e) => setLogoScale(Number(e.target.value))}
-                className="w-16 h-1.5 accent-blue-900 cursor-pointer"
+                className="flex-1 sm:flex-none sm:w-16 h-1.5 accent-blue-900 cursor-pointer"
               />
               <button
                 type="button"
                 aria-label="Perbesar logo"
                 onClick={() => setLogoScale(logoScale + 10)}
                 disabled={logoScale >= 220}
-                className="p-0.5 text-slate-600 hover:text-slate-900 disabled:opacity-30"
+                className="p-0.5 text-slate-600 hover:text-slate-900 disabled:opacity-30 shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
-              <span className="text-[11px] font-semibold font-mono-num text-slate-700 w-9 text-right">
+              <span className="text-[11px] font-semibold font-mono-num text-slate-700 w-9 text-right shrink-0">
                 {logoScale}%
               </span>
             </div>
@@ -560,29 +560,29 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
             <button
               type="button"
               onClick={() => setEditorOpen((v) => !v)}
-              className={`inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
                 editorOpen
                   ? 'bg-slate-900 text-white border-slate-900'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
               <span>Data Dokumen</span>
               {editorOpen ? (
-                <ChevronUp className="w-3.5 h-3.5" />
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
               )}
             </button>
 
             <button
               type="button"
               onClick={handlePrintPdf}
-              className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 text-xs font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap"
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span>
-                {activeDoc === 'all' ? 'Cetak / PDF (19+ Hal.)' : 'Cetak / Simpan PDF'}
+              <Printer className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {activeDoc === 'all' ? 'Cetak PDF' : 'Cetak / PDF'}
               </span>
             </button>
 
@@ -590,9 +590,9 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
               type="button"
               onClick={toggleToolbarCollapsed}
               title="Sembunyikan panel kontrol agar area pratinjau lebih luas"
-              className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 transition-colors"
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 h-8 px-2.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
             >
-              <ChevronUp className="w-3.5 h-3.5" />
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
               <span>Sembunyikan</span>
             </button>
           </div>

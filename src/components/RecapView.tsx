@@ -357,7 +357,7 @@ export const RecapView: React.FC<RecapViewProps> = ({
                 </h3>
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full overflow-x-auto touch-scroll-x">
                 {([
                   { id: 'SUMMARY', label: 'Ringkasan 12 Bulan' },
                   { id: 'SNP_MATRIX', label: 'Matriks SNP × Bulan' },
@@ -385,13 +385,13 @@ export const RecapView: React.FC<RecapViewProps> = ({
                 <span className="text-xs font-medium text-slate-700">
                   Proporsi Penarikan Dana Bulanan (klik bulan untuk lihat rincian item)
                 </span>
-                <div className="flex items-center gap-4 text-[11px] text-slate-500">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-blue-900 inline-block" />
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-blue-900 inline-block shrink-0" />
                     Tahap 1 (Jan–Jun)
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-emerald-700 inline-block" />
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-emerald-700 inline-block shrink-0" />
                     Tahap 2 (Jul–Des)
                   </span>
                 </div>

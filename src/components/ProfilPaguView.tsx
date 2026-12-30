@@ -103,13 +103,13 @@ export const ProfilPaguView: React.FC<ProfilPaguViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={onExportJson}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 shrink-0" />
             <span>Unduh Cadangan (.json)</span>
           </button>
           {canEdit && (
@@ -124,9 +124,9 @@ export const ProfilPaguView: React.FC<ProfilPaguViewProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
               >
-                <Upload className="w-3.5 h-3.5" />
+                <Upload className="w-3.5 h-3.5 shrink-0" />
                 <span>Pulihkan Cadangan</span>
               </button>
             </>
@@ -142,7 +142,7 @@ export const ProfilPaguView: React.FC<ProfilPaguViewProps> = ({
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* Identitas Satuan Pendidikan */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 space-y-4">
           <h3 className="text-sm font-semibold text-slate-900">
             1. Identitas Satuan Pendidikan
           </h3>
@@ -195,8 +195,8 @@ export const ProfilPaguView: React.FC<ProfilPaguViewProps> = ({
         </div>
 
         {/* Multi-Sumber Dana & Pagu Per Tahap */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-start sm:items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
                 2. Sumber Dana & Pagu Penerimaan Per Tahap
@@ -209,7 +209,7 @@ export const ProfilPaguView: React.FC<ProfilPaguViewProps> = ({
               <button
                 type="button"
                 onClick={addSumberDanaRow}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 shrink-0 whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Tambah Sumber Dana</span>
@@ -316,21 +316,21 @@ export const ProfilPaguView: React.FC<ProfilPaguViewProps> = ({
             ))}
           </div>
 
-          <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-end gap-6 text-xs">
-            <div>
-              <span className="text-slate-500 mr-2">Akumulasi Tahap 1:</span>
+          <div className="pt-2.5 border-t border-slate-200 grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-2 sm:gap-6 text-xs">
+            <div className="flex items-center justify-between sm:justify-start">
+              <span className="text-slate-500 sm:mr-2">Akumulasi Tahap 1:</span>
               <span className="font-mono-num font-semibold text-slate-900">
                 {formatRupiah(totalT1)}
               </span>
             </div>
-            <div>
-              <span className="text-slate-500 mr-2">Akumulasi Tahap 2:</span>
+            <div className="flex items-center justify-between sm:justify-start">
+              <span className="text-slate-500 sm:mr-2">Akumulasi Tahap 2:</span>
               <span className="font-mono-num font-semibold text-slate-900">
                 {formatRupiah(totalT2)}
               </span>
             </div>
-            <div>
-              <span className="text-slate-500 mr-2">Total Penerimaan Tahunan:</span>
+            <div className="flex items-center justify-between sm:justify-start pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+              <span className="text-slate-700 font-medium sm:text-slate-500 sm:font-normal sm:mr-2">Total Penerimaan Tahunan:</span>
               <span className="font-mono-num font-bold text-blue-900 text-sm">
                 {formatRupiah(totalT1 + totalT2)}
               </span>
@@ -339,7 +339,7 @@ export const ProfilPaguView: React.FC<ProfilPaguViewProps> = ({
         </div>
 
         {/* Pejabat Pengesahan */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5 space-y-4">
           <h3 className="text-sm font-semibold text-slate-900">
             3. Pejabat Verifikasi & Pengesahan Dokumen RBK
           </h3>

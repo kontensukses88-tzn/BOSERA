@@ -1411,30 +1411,30 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
     <div className="p-3.5 sm:p-5 space-y-4 sm:space-y-5 max-w-7xl mx-auto print:p-0 print:space-y-0 print:max-w-none print:m-0 print:bg-white">
       <div className={viewingTx || activeSiGroup ? 'space-y-5 print:hidden' : 'space-y-5'}>
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-start justify-between gap-3">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold text-slate-900">Realisasi Anggaran RKAS</h2>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md">
-              <Lock className="w-3 h-3" />
-              <span>
-                Sumber: RKAS Terkunci{lockedSnapshot?.lockedAt ? ` (${lockedSnapshot.lockedAt})` : ''}
+            <h2 className="text-base sm:text-lg font-semibold text-slate-900">Realisasi Anggaran RKAS</h2>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md max-w-full">
+              <Lock className="w-3 h-3 shrink-0" />
+              <span className="truncate">
+                RKAS Terkunci{lockedSnapshot?.lockedAt ? ` (${lockedSnapshot.lockedAt})` : ''}
               </span>
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
             Pilih rincian belanja bulanan dari Kertas Kerja yang sudah dikunci, analisis jenis transaksi & vendor, lalu catat realisasinya per kategori.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={() => setShowGasScriptModal(true)}
-            className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
             title="Lihat & salin Kode Google Apps Script v3 untuk database Realisasi Anggaran"
           >
-            <FileCode2 className="w-3.5 h-3.5 text-blue-700" />
+            <FileCode2 className="w-3.5 h-3.5 text-blue-700 shrink-0" />
             <span>Kode GS</span>
           </button>
 
@@ -1442,7 +1442,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             type="button"
             disabled={syncingSheets}
             onClick={handleSaveToSpreadsheet}
-            className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap shadow-xs"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3 sm:px-4 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap shadow-xs"
             title={
               gasConfig?.webAppUrl
                 ? `Simpan 4 tab Realisasi Anggaran ke Google Spreadsheet "${gasConfig.sheetTitle || ''}"`
@@ -1451,14 +1451,14 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
           >
             {syncingSheets ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>{syncProgress || 'Menyimpan...'}</span>
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span className="truncate">{syncProgress || 'Menyimpan...'}</span>
               </>
             ) : (
               <>
-                <CloudUpload className="w-3.5 h-3.5" />
-                <span>
-                  {gasConfig?.webAppUrl ? 'Simpan ke Spreadsheet' : 'Hubungkan & Simpan'}
+                <CloudUpload className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {gasConfig?.webAppUrl ? 'Simpan Sheets' : 'Hubungkan & Simpan'}
                 </span>
               </>
             )}
@@ -1488,25 +1488,25 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">Total Rencana RKAS Terkunci</div>
-          <div className="text-lg font-semibold font-mono-num text-slate-900 mt-1">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 min-w-0">
+          <div className="text-[11px] sm:text-xs text-slate-500 leading-snug">Total Rencana Terkunci</div>
+          <div className="text-[13px] sm:text-lg font-semibold font-mono-num text-slate-900 mt-1 truncate" title={formatRupiah(kpis.totalRencana)}>
             {formatRupiah(kpis.totalRencana)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
+          <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 truncate">
             {allMonthlyRows.length} jadwal belanja bulanan
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-            <span>Sudah Direalisasikan</span>
-            <span className="font-mono-num font-semibold text-emerald-700">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 min-w-0">
+          <div className="flex items-start justify-between gap-1 text-[11px] sm:text-xs text-slate-500">
+            <span className="leading-snug">Sudah Terealisasi</span>
+            <span className="font-mono-num font-semibold text-emerald-700 shrink-0">
               {kpis.persen.toFixed(1)}%
             </span>
           </div>
-          <div className="text-lg font-semibold font-mono-num text-emerald-800 mt-1">
+          <div className="text-[13px] sm:text-lg font-semibold font-mono-num text-emerald-800 mt-1 truncate" title={formatRupiah(kpis.totalRealisasi)}>
             {formatRupiah(kpis.totalRealisasi)}
           </div>
           <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden mt-2">
@@ -1517,36 +1517,36 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">Dalam Analisis Belanja</div>
-          <div className="text-lg font-semibold font-mono-num text-blue-900 mt-1">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 min-w-0">
+          <div className="text-[11px] sm:text-xs text-slate-500 leading-snug">Dalam Analisis Belanja</div>
+          <div className="text-[13px] sm:text-lg font-semibold font-mono-num text-blue-900 mt-1 truncate" title={formatRupiah(kpis.totalQueue)}>
             {formatRupiah(kpis.totalQueue)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
-            {store.analysisQueue.length} item menunggu simpan transaksi
+          <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 truncate">
+            {store.analysisQueue.length} item menunggu simpan
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">Sisa Belum Direalisasikan</div>
-          <div className="text-lg font-semibold font-mono-num text-slate-900 mt-1">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 min-w-0">
+          <div className="text-[11px] sm:text-xs text-slate-500 leading-snug">Sisa Belum Terealisasi</div>
+          <div className="text-[13px] sm:text-lg font-semibold font-mono-num text-slate-900 mt-1 truncate" title={formatRupiah(kpis.totalSisa)}>
             {formatRupiah(kpis.totalSisa)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 space-y-0.5">
-            <div className="flex items-center justify-between gap-2">
-              <span>Non Tunai (Bank):</span>
+          <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 space-y-0.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate">Bank:</span>
               <strong
-                className={`font-mono-num ${
+                className={`font-mono-num shrink-0 ${
                   kasSaldo.saldoNonTunai <= 0 ? 'text-red-700' : 'text-blue-900'
                 }`}
               >
                 {formatRupiah(kasSaldo.saldoNonTunai)}
               </strong>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span>Kas Tunai:</span>
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate">Tunai:</span>
               <strong
-                className={`font-mono-num ${
+                className={`font-mono-num shrink-0 ${
                   kasSaldo.saldoTunai <= 0 ? 'text-amber-700' : 'text-emerald-700'
                 }`}
               >
@@ -1558,17 +1558,17 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       </div>
 
       {/* Main Sub-Tabs */}
-      <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 p-1 bg-[#009bfe] text-[#cc5e5e] rounded-lg w-full sm:w-fit max-w-full overflow-x-auto touch-scroll-x">
+      <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-xl w-full sm:w-fit max-w-full overflow-x-auto touch-scroll-x">
         {([
-          { id: 'MONTHLY', label: '1. Rincian Belanja Bulanan', icon: ClipboardList },
+          { id: 'MONTHLY', label: '1. Rincian Bulanan', icon: ClipboardList },
           {
             id: 'ANALISIS',
             label: `2. Analisis & Belanja${store.analysisQueue.length > 0 ? ` (${store.analysisQueue.length})` : ''}`,
             icon: ShoppingCart,
           },
-          { id: 'RIWAYAT', label: `3. Riwayat Transaksi (${store.transactions.length})`, icon: CheckCircle2 },
+          { id: 'RIWAYAT', label: `3. Riwayat (${store.transactions.length})`, icon: CheckCircle2 },
           { id: 'REKAP', label: `4. Rekap Realisasi`, icon: BarChart3 },
-          { id: 'MASTER', label: `5. Vendor & Jenis Transaksi`, icon: Store },
+          { id: 'MASTER', label: `5. Vendor & Jenis`, icon: Store },
           {
             id: 'DANA',
             label: `6. Penerimaan Dana${penerimaanEntries.length > 0 ? ` (${penerimaanEntries.length})` : ''}`,
@@ -1582,10 +1582,10 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-white hover:bg-white/15'
+                  ? 'bg-blue-900 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-white/80 hover:text-slate-900'
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -1599,12 +1599,12 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       {tab === 'MONTHLY' && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           {/* Month Pills & Filters */}
-          <div className="p-4 border-b border-slate-200 space-y-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="p-3 sm:p-4 border-b border-slate-200 space-y-2.5 sm:space-y-3">
+            <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto touch-scroll-x pb-1 sm:pb-0">
               <button
                 type="button"
                 onClick={() => setMonthFilter(0)}
-                className={`h-7 px-2.5 text-xs font-medium rounded-md border transition-colors ${
+                className={`h-8 sm:h-7 px-2.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                   monthFilter === 0
                     ? 'bg-blue-900 text-white border-blue-900'
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -1621,7 +1621,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                     key={mNum}
                     type="button"
                     onClick={() => setMonthFilter(mNum)}
-                    className={`h-7 px-2.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                    className={`h-8 sm:h-7 px-2.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? mNum <= 6
                           ? 'bg-blue-900 text-white border-blue-900'
@@ -1638,8 +1638,8 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             </div>
 
             {/* Status Realisasi Tabs */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
-              <span className="text-[11px] font-medium text-slate-500 mr-1">Status:</span>
+            <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 overflow-x-auto touch-scroll-x pb-1 sm:pb-0">
+              <span className="text-[11px] font-medium text-slate-500 mr-1 shrink-0">Status:</span>
               {(
                 [
                   {
@@ -1685,7 +1685,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                     key={st.id}
                     type="button"
                     onClick={() => setStatusFilter(st.id)}
-                    className={`h-7 px-2.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                    className={`h-8 sm:h-7 px-2.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                       active ? st.activeCls : st.idleCls
                     }`}
                   >

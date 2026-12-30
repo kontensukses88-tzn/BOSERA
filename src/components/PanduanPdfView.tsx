@@ -212,23 +212,23 @@ export const PanduanPdfView: React.FC<PanduanPdfViewProps> = ({ school }) => {
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-slate-200/80 print:bg-white">
       {/* Toolbar */}
-      <div className="no-print sticky top-0 z-20 bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-blue-900 text-white flex items-center justify-center shrink-0 badge-3d">
+      <div className="no-print sticky top-0 z-20 bg-white border-b border-slate-200 px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+        <div className="flex items-center gap-2 min-w-0 flex-1 lg:flex-none">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-900 text-white flex items-center justify-center shrink-0 badge-3d">
             <GraduationCap className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-bold text-slate-900 leading-tight truncate">
-              Panduan Lengkap BOSERA — Edisi 3D Visual Layout (18 Hal.)
+            <h1 className="text-xs sm:text-sm font-bold text-slate-900 leading-tight truncate">
+              Panduan BOSERA — 3D Visual (18 Hal.)
             </h1>
-            <p className="text-[11px] text-slate-500 leading-tight">
+            <p className="hidden sm:block text-[11px] text-slate-500 leading-tight">
               Terperinci per poin dengan visualisasi 3D · Save as PDF, A4 Portrait, aktifkan “Background graphics”
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg border border-slate-200 max-w-full overflow-x-auto touch-scroll-x">
+          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg border border-slate-200 w-full sm:w-auto max-w-full overflow-x-auto touch-scroll-x">
             {(
               [
                 { id: 'ALL', label: 'Semua (18)' },
@@ -242,7 +242,7 @@ export const PanduanPdfView: React.FC<PanduanPdfViewProps> = ({ school }) => {
                 key={btn.id}
                 type="button"
                 onClick={() => setSection(btn.id)}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 sm:py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   section === btn.id
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
@@ -253,44 +253,46 @@ export const PanduanPdfView: React.FC<PanduanPdfViewProps> = ({ school }) => {
             ))}
           </div>
 
-          <div className="flex items-center gap-1 border border-slate-200 rounded-md px-1.5 py-0.5 bg-white">
+          <div className="flex items-center justify-between gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-1 border border-slate-200 rounded-md px-1.5 py-0.5 bg-white">
+              <button
+                type="button"
+                onClick={() => {
+                  const idx = ZOOM_LEVELS.indexOf(zoom);
+                  if (idx > 0) setZoom(ZOOM_LEVELS[idx - 1]);
+                }}
+                disabled={zoom === ZOOM_LEVELS[0]}
+                aria-label="Perkecil"
+                className="p-1 text-slate-600 hover:text-slate-900 disabled:opacity-40"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[11px] font-mono-num font-semibold text-slate-700 w-9 text-center">
+                {zoom}%
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const idx = ZOOM_LEVELS.indexOf(zoom);
+                  if (idx < ZOOM_LEVELS.length - 1) setZoom(ZOOM_LEVELS[idx + 1]);
+                }}
+                disabled={zoom === ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}
+                aria-label="Perbesar"
+                className="p-1 text-slate-600 hover:text-slate-900 disabled:opacity-40"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => {
-                const idx = ZOOM_LEVELS.indexOf(zoom);
-                if (idx > 0) setZoom(ZOOM_LEVELS[idx - 1]);
-              }}
-              disabled={zoom === ZOOM_LEVELS[0]}
-              aria-label="Perkecil"
-              className="p-1 text-slate-600 hover:text-slate-900 disabled:opacity-40"
+              onClick={handlePrintPdf}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3.5 text-xs font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap badge-3d"
             >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <span className="text-[11px] font-mono-num font-semibold text-slate-700 w-9 text-center">
-              {zoom}%
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                const idx = ZOOM_LEVELS.indexOf(zoom);
-                if (idx < ZOOM_LEVELS.length - 1) setZoom(ZOOM_LEVELS[idx + 1]);
-              }}
-              disabled={zoom === ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}
-              aria-label="Perbesar"
-              className="p-1 text-slate-600 hover:text-slate-900 disabled:opacity-40"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
+              <Printer className="w-3.5 h-3.5 shrink-0" />
+              <span>Cetak / PDF</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={handlePrintPdf}
-            className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap badge-3d"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Cetak / Unduh PDF</span>
-          </button>
         </div>
       </div>
 
