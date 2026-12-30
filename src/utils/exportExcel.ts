@@ -931,7 +931,8 @@ export async function exportMonthlyControlToExcel(
 export async function exportKategoriListToExcel(
   school: SchoolProfile,
   monthlyRows: RealisasiMonthlyLineRow[],
-  periodLabel: string
+  periodLabel: string,
+  filterLabel?: string
 ): Promise<void> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'BOSERA';
@@ -940,15 +941,15 @@ export async function exportKategoriListToExcel(
   const ws = wb.addWorksheet('List per Kategori', {
     pageSetup: {
       paperSize: 9,
-      orientation: 'portrait',
+      orientation: 'landscape',
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,
       margins: {
-        left: 0.59,
-        right: 0.59,
-        top: 0.59,
-        bottom: 0.59,
+        left: 0.4,
+        right: 0.4,
+        top: 0.5,
+        bottom: 0.5,
         header: 0.2,
         footer: 0.2,
       },
@@ -962,13 +963,19 @@ export async function exportKategoriListToExcel(
     right: { style: 'thin' },
   };
 
-  ws.mergeCells('A1:I1');
+  ws.mergeCells('A1:J1');
   ws.getCell('A1').value = 'RINCIAN LIST ANGGARAN & BARANG PER KATEGORI';
   ws.getCell('A1').font = { name: 'Calibri', size: 13, bold: true };
   ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
-  ws.mergeCells('A2:I2');
-  ws.getCell('A2').value = `${school.nama_sekolah} (NPSN: ${school.npsn || '-'}) · TA ${school.tahun_anggaran} · Periode: ${periodLabel}`;
+  ws.mergeCells('A2:J2');
+  const subtitleParts = [
+    `${school.nama_sekolah} (NPSN: ${school.npsn || '-'})`,
+    `TA ${school.tahun_anggaran}`,
+    `Periode: ${periodLabel}`,
+  ];
+  if (filterLabel) subtitleParts.push(filterLabel);
+  ws.getCell('A2').value = subtitleParts.join(' · ');
   ws.getCell('A2').font = { name: 'Calibri', size: 10 };
   ws.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -988,6 +995,9 @@ export async function exportKategoriListToExcel(
         kodeAnggaran: string;
         uraianKegiatan: string;
         sat: string;
+        hargaSatuan: number;
+        hargaMin: number;
+        hargaMax: number;
         months: Set<number>;
         totalVol: number;
         totalRencana: number;
@@ -996,6 +1006,7 @@ export async function exportKategoriListToExcel(
     >();
     for (const row of catRows) {
       const k = row.itemId || `${row.kodeAnggaran}__${row.namaBarang}`;
+      const rowHarga = Number(row.hargaSatuan) || 0;
       let entry = map.get(k);
       if (!entry) {
         entry = {
@@ -1003,12 +1014,19 @@ export async function exportKategoriListToExcel(
           kodeAnggaran: row.kodeAnggaran || row.kodeRekening,
           uraianKegiatan: row.uraianKegiatan,
           sat: row.sat,
+          hargaSatuan: rowHarga,
+          hargaMin: rowHarga > 0 ? rowHarga : Infinity,
+          hargaMax: rowHarga,
           months: new Set<number>(),
           totalVol: 0,
           totalRencana: 0,
           totalRealisasi: 0,
         };
         map.set(k, entry);
+      } else if (rowHarga > 0) {
+        if (rowHarga < entry.hargaMin) entry.hargaMin = rowHarga;
+        if (rowHarga > entry.hargaMax) entry.hargaMax = rowHarga;
+        if (entry.hargaSatuan === 0) entry.hargaSatuan = rowHarga;
       }
       entry.months.add(row.bulan);
       entry.totalVol += Number(row.volRencana) || 0;
@@ -1020,7 +1038,7 @@ export async function exportKategoriListToExcel(
       (a, b) => b.totalRencana - a.totalRencana || a.namaBarang.localeCompare(b.namaBarang, 'id')
     );
 
-    ws.mergeCells(`A${r}:I${r}`);
+    ws.mergeCells(`A${r}:J${r}`);
     const titleCell = ws.getCell(`A${r}`);
     titleCell.value = `KATEGORI: ${kategori.toUpperCase()} (${itemsArr.length} barang/jasa)`;
     titleCell.font = { name: 'Calibri', size: 10.5, bold: true };
@@ -1035,6 +1053,7 @@ export async function exportKategoriListToExcel(
       'Kegiatan',
       'Bulan',
       'Vol & Sat',
+      'Harga Satuan (Rp)',
       'Rencana (Rp)',
       'Realisasi (Rp)',
       'Sisa (Rp)',
@@ -1044,6 +1063,7 @@ export async function exportKategoriListToExcel(
       const cell = headerRow.getCell(i + 1);
       cell.value = h;
       cell.font = { name: 'Calibri', size: 9.5, bold: true };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
       cell.alignment = {
         horizontal: i >= 6 ? 'right' : i === 0 || i === 4 ? 'center' : 'left',
         vertical: 'middle',
@@ -1056,6 +1076,14 @@ export async function exportKategoriListToExcel(
     let subRealisasi = 0;
     itemsArr.forEach((it, idx) => {
       const sisa = Math.max(0, it.totalRencana - it.totalRealisasi);
+      const effectiveHarga =
+        it.hargaSatuan > 0
+          ? it.hargaMin !== Infinity && it.hargaMin !== it.hargaMax && it.totalVol > 0
+            ? Math.round(it.totalRencana / it.totalVol)
+            : it.hargaSatuan
+          : it.totalVol > 0
+          ? Math.round(it.totalRencana / it.totalVol)
+          : 0;
       subRencana += it.totalRencana;
       subRealisasi += it.totalRealisasi;
       const bulanStr = Array.from(it.months)
@@ -1067,35 +1095,39 @@ export async function exportKategoriListToExcel(
       dataRow.getCell(1).alignment = { horizontal: 'center' };
       dataRow.getCell(2).value = it.kodeAnggaran;
       dataRow.getCell(3).value = it.namaBarang;
+      dataRow.getCell(3).alignment = { wrapText: true };
       dataRow.getCell(4).value = it.uraianKegiatan;
+      dataRow.getCell(4).alignment = { wrapText: true };
       dataRow.getCell(5).value = bulanStr;
       dataRow.getCell(5).alignment = { horizontal: 'center', wrapText: true };
       dataRow.getCell(6).value = `${it.totalVol} ${it.sat}`;
       dataRow.getCell(6).alignment = { horizontal: 'right' };
-      dataRow.getCell(7).value = it.totalRencana;
+      dataRow.getCell(7).value = effectiveHarga;
       dataRow.getCell(7).numFmt = '#,##0';
-      dataRow.getCell(8).value = it.totalRealisasi;
+      dataRow.getCell(8).value = it.totalRencana;
       dataRow.getCell(8).numFmt = '#,##0';
-      dataRow.getCell(9).value = sisa;
+      dataRow.getCell(9).value = it.totalRealisasi;
       dataRow.getCell(9).numFmt = '#,##0';
-      for (let c = 1; c <= 9; c++) {
+      dataRow.getCell(10).value = sisa;
+      dataRow.getCell(10).numFmt = '#,##0';
+      for (let c = 1; c <= 10; c++) {
         dataRow.getCell(c).font = { name: 'Calibri', size: 9.5 };
         dataRow.getCell(c).border = thinBorder;
       }
       r += 1;
     });
 
-    ws.mergeCells(`A${r}:F${r}`);
+    ws.mergeCells(`A${r}:G${r}`);
     const subRow = ws.getRow(r);
     subRow.getCell(1).value = `Subtotal ${kategori}`;
     subRow.getCell(1).alignment = { horizontal: 'right' };
-    subRow.getCell(7).value = subRencana;
-    subRow.getCell(7).numFmt = '#,##0';
-    subRow.getCell(8).value = subRealisasi;
+    subRow.getCell(8).value = subRencana;
     subRow.getCell(8).numFmt = '#,##0';
-    subRow.getCell(9).value = Math.max(0, subRencana - subRealisasi);
+    subRow.getCell(9).value = subRealisasi;
     subRow.getCell(9).numFmt = '#,##0';
-    for (let c = 1; c <= 9; c++) {
+    subRow.getCell(10).value = Math.max(0, subRencana - subRealisasi);
+    subRow.getCell(10).numFmt = '#,##0';
+    for (let c = 1; c <= 10; c++) {
       subRow.getCell(c).font = { name: 'Calibri', size: 9.5, bold: true };
       subRow.getCell(c).border = thinBorder;
       subRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
@@ -1105,23 +1137,23 @@ export async function exportKategoriListToExcel(
     r += 2;
   }
 
-  ws.mergeCells(`A${r}:F${r}`);
+  ws.mergeCells(`A${r}:G${r}`);
   const grandRow = ws.getRow(r);
   grandRow.getCell(1).value = `GRAND TOTAL (${periodLabel.toUpperCase()})`;
   grandRow.getCell(1).alignment = { horizontal: 'right' };
-  grandRow.getCell(7).value = grandRencana;
-  grandRow.getCell(7).numFmt = '#,##0';
-  grandRow.getCell(8).value = grandRealisasi;
+  grandRow.getCell(8).value = grandRencana;
   grandRow.getCell(8).numFmt = '#,##0';
-  grandRow.getCell(9).value = Math.max(0, grandRencana - grandRealisasi);
+  grandRow.getCell(9).value = grandRealisasi;
   grandRow.getCell(9).numFmt = '#,##0';
-  for (let c = 1; c <= 9; c++) {
+  grandRow.getCell(10).value = Math.max(0, grandRencana - grandRealisasi);
+  grandRow.getCell(10).numFmt = '#,##0';
+  for (let c = 1; c <= 10; c++) {
     grandRow.getCell(c).font = { name: 'Calibri', size: 10, bold: true };
     grandRow.getCell(c).border = thinBorder;
     grandRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
   }
 
-  [5, 16, 36, 28, 16, 12, 15, 15, 15].forEach((w, idx) => {
+  [5, 17, 36, 30, 15, 13, 16, 15, 15, 15].forEach((w, idx) => {
     ws.getColumn(idx + 1).width = w;
   });
 

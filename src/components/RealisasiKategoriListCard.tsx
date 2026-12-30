@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  FileSpreadsheet,
   Printer,
   Search,
   X,
@@ -18,6 +19,7 @@ import { SchoolProfile } from '../types/rkas';
 import { MONTH_SHORT, formatRupiah } from '../utils/rkasMath';
 import { formatAngkaId, formatTanggalIndo } from '../utils/terbilang';
 import { makeCategoryBadgeClass } from '../utils/realisasiCalc';
+import { exportKategoriListToExcel } from '../utils/exportExcel';
 
 interface RealisasiKategoriListCardProps {
   school: SchoolProfile;
@@ -37,6 +39,8 @@ interface AggregatedKategoriItem {
   uraianKegiatan: string;
   sat: string;
   hargaSatuan: number;
+  hargaMin: number;
+  hargaMax: number;
   totalVol: number;
   totalRencana: number;
   totalRealisasi: number;
@@ -87,6 +91,7 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
   const [hideEmptyKategori, setHideEmptyKategori] = useState(true);
   const [selectedJumpKategori, setSelectedJumpKategori] = useState<string>('ALL');
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   useEffect(() => {
     if (printTrigger && printTrigger > 0) {
@@ -209,6 +214,8 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
           uraianKegiatan: string;
           sat: string;
           hargaSatuan: number;
+          hargaMin: number;
+          hargaMax: number;
           totalVol: number;
           totalRencana: number;
           totalRealisasi: number;
@@ -220,6 +227,7 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
 
       for (const r of catRows) {
         const key = r.itemId || `${r.kodeAnggaran}__${r.namaBarang}`;
+        const rowHarga = Number(r.hargaSatuan) || 0;
         let entry = itemMap.get(key);
         if (!entry) {
           entry = {
@@ -230,7 +238,9 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
             kodeRekening: r.kodeRekening,
             uraianKegiatan: r.uraianKegiatan,
             sat: r.sat,
-            hargaSatuan: r.hargaSatuan,
+            hargaSatuan: rowHarga,
+            hargaMin: rowHarga > 0 ? rowHarga : Infinity,
+            hargaMax: rowHarga,
             totalVol: 0,
             totalRencana: 0,
             totalRealisasi: 0,
@@ -239,6 +249,10 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
             jadwalCount: 0,
           };
           itemMap.set(key, entry);
+        } else if (rowHarga > 0) {
+          if (rowHarga < entry.hargaMin) entry.hargaMin = rowHarga;
+          if (rowHarga > entry.hargaMax) entry.hargaMax = rowHarga;
+          if (entry.hargaSatuan === 0) entry.hargaSatuan = rowHarga;
         }
         entry.totalVol += Number(r.volRencana) || 0;
         entry.totalRencana += Number(r.jumlahRencana) || 0;
@@ -266,6 +280,17 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
           if (!hay.includes(q)) continue;
         }
 
+        const effectiveHarga =
+          entry.hargaSatuan > 0
+            ? entry.hargaMin !== Infinity && entry.hargaMin !== entry.hargaMax && entry.totalVol > 0
+              ? Math.round(entry.totalRencana / entry.totalVol)
+              : entry.hargaSatuan
+            : entry.totalVol > 0
+            ? Math.round(entry.totalRencana / entry.totalVol)
+            : 0;
+        const resolvedMin = entry.hargaMin === Infinity ? effectiveHarga : entry.hargaMin;
+        const resolvedMax = entry.hargaMax > 0 ? entry.hargaMax : effectiveHarga;
+
         jadwalCount += entry.jadwalCount;
         items.push({
           groupKey: entry.groupKey,
@@ -275,7 +300,9 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
           kodeRekening: entry.kodeRekening,
           uraianKegiatan: entry.uraianKegiatan,
           sat: entry.sat,
-          hargaSatuan: entry.hargaSatuan,
+          hargaSatuan: effectiveHarga,
+          hargaMin: resolvedMin,
+          hargaMax: resolvedMax,
           totalVol: entry.totalVol,
           totalRencana: entry.totalRencana,
           totalRealisasi: entry.totalRealisasi,
@@ -348,6 +375,53 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
     return { itemCount, totalRencana, totalRealisasi, totalSisa };
   }, [visibleGroups]);
 
+  const handleExportExcel = async () => {
+    if (visibleGroups.length === 0 || grandTotals.itemCount === 0) return;
+    setExportingExcel(true);
+    try {
+      const allowedKeys = new Set<string>();
+      for (const g of visibleGroups) {
+        for (const it of g.items) {
+          allowedKeys.add(`${g.kategori}__${it.groupKey}`);
+        }
+      }
+      const filteredRows = monthlyRows.filter((row) => {
+        const key = row.itemId || `${row.kodeAnggaran}__${row.namaBarang}`;
+        return allowedKeys.has(`${row.kategori}__${key}`);
+      });
+      const filterParts: string[] = [];
+      if (selectedJumpKategori !== 'ALL') {
+        filterParts.push(`Kategori: ${selectedJumpKategori}`);
+      }
+      if (statusFilter !== 'ALL') {
+        filterParts.push(
+          `Status: ${
+            statusFilter === 'SELESAI'
+              ? 'Sudah Terealisasi'
+              : statusFilter === 'SEBAGIAN'
+              ? 'Realisasi Sebagian'
+              : 'Belum Terealisasi'
+          }`
+        );
+      }
+      if (search.trim()) {
+        filterParts.push(`Cari: "${search.trim()}"`);
+      }
+      const labelPeriod =
+        selectedJumpKategori !== 'ALL'
+          ? `${periodLabel || 'Tahunan'} - ${selectedJumpKategori}`
+          : periodLabel || 'Tahunan';
+      await exportKategoriListToExcel(
+        school,
+        filteredRows,
+        labelPeriod,
+        filterParts.length > 0 ? filterParts.join(' · ') : undefined
+      );
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       {/* Header */}
@@ -380,10 +454,19 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
           </button>
           <button
             type="button"
-            onClick={() => setShowPrintModal(true)}
-            className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800 transition-colors"
+            disabled={exportingExcel || grandTotals.itemCount === 0}
+            onClick={handleExportExcel}
+            className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-white bg-emerald-700 rounded-md hover:bg-emerald-800 disabled:opacity-50 transition-colors whitespace-nowrap"
           >
-            <Printer className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+            <span>{exportingExcel ? 'Menyiapkan...' : 'Export Excel (.xlsx)'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPrintModal(true)}
+            className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-white bg-blue-900 rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap"
+          >
+            <Printer className="w-3.5 h-3.5 shrink-0" />
             <span>Cetak PDF</span>
           </button>
         </div>
@@ -587,6 +670,9 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
                               Total Vol
                             </th>
                             <th className="px-3 py-2 text-right font-semibold whitespace-nowrap w-[125px]">
+                              Harga Satuan (Rp)
+                            </th>
+                            <th className="px-3 py-2 text-right font-semibold whitespace-nowrap w-[125px]">
                               Rencana (Rp)
                             </th>
                             <th className="px-3 py-2 text-right font-semibold whitespace-nowrap w-[125px]">
@@ -624,6 +710,21 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
                               <td className="px-3 py-2 text-right font-mono-num text-slate-700 whitespace-nowrap">
                                 {it.totalVol} {it.sat}
                               </td>
+                              <td
+                                className="px-3 py-2 text-right font-mono-num text-slate-700 whitespace-nowrap"
+                                title={
+                                  it.hargaMin !== it.hargaMax
+                                    ? `Harga bervariasi: ${formatRupiah(it.hargaMin)} – ${formatRupiah(it.hargaMax)} (rata-rata tertimbang ditampilkan)`
+                                    : undefined
+                                }
+                              >
+                                {formatRupiah(it.hargaSatuan)}
+                                {it.hargaMin !== it.hargaMax && (
+                                  <span className="block text-[9px] text-slate-400 font-sans">
+                                    rata-rata
+                                  </span>
+                                )}
+                              </td>
                               <td className="px-3 py-2 text-right font-mono-num text-slate-900 whitespace-nowrap">
                                 {formatRupiah(it.totalRencana)}
                               </td>
@@ -651,7 +752,7 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
                             </tr>
                           ))}
                           <tr className="bg-slate-50 font-semibold text-slate-900 border-t border-slate-200">
-                            <td colSpan={4} className="px-3 py-2 text-right">
+                            <td colSpan={5} className="px-3 py-2 text-right">
                               Subtotal {g.kategori}
                             </td>
                             <td className="px-3 py-2 text-right font-mono-num whitespace-nowrap">
@@ -804,14 +905,15 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
                         <thead>
                           <tr className="font-bold text-center bg-white">
                             <th className="border border-black px-0.5 py-1 w-[4%]">No</th>
-                            <th className="border border-black px-1 py-1 w-[32%]">
+                            <th className="border border-black px-1 py-1 w-[27%]">
                               Nama Barang / Jasa &amp; Kegiatan
                             </th>
-                            <th className="border border-black px-1 py-1 w-[12%]">Bulan</th>
+                            <th className="border border-black px-1 py-1 w-[10%]">Bulan</th>
                             <th className="border border-black px-0.5 py-1 w-[8%]">Vol</th>
-                            <th className="border border-black px-1 py-1 w-[12%]">Rencana (Rp)</th>
-                            <th className="border border-black px-1 py-1 w-[12%]">Realisasi (Rp)</th>
-                            <th className="border border-black px-1 py-1 w-[12%]">Sisa (Rp)</th>
+                            <th className="border border-black px-1 py-1 w-[11%]">Harga Satuan (Rp)</th>
+                            <th className="border border-black px-1 py-1 w-[11%]">Rencana (Rp)</th>
+                            <th className="border border-black px-1 py-1 w-[11%]">Realisasi (Rp)</th>
+                            <th className="border border-black px-1 py-1 w-[10%]">Sisa (Rp)</th>
                             <th className="border border-black px-0.5 py-1 w-[8%]">Status</th>
                           </tr>
                         </thead>
@@ -819,7 +921,7 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
                           {g.items.length === 0 ? (
                             <tr>
                               <td
-                                colSpan={8}
+                                colSpan={9}
                                 className="border border-black px-2 py-1.5 text-center italic"
                               >
                                 Tidak ada item pada kategori ini.
@@ -848,6 +950,12 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
                                   {it.totalVol} {it.sat}
                                 </td>
                                 <td className="border border-black px-1 py-1 text-right font-mono-num align-top">
+                                  {formatAngkaId(it.hargaSatuan)}
+                                  {it.hargaMin !== it.hargaMax && (
+                                    <div className="text-[5.5pt] italic">rata-rata</div>
+                                  )}
+                                </td>
+                                <td className="border border-black px-1 py-1 text-right font-mono-num align-top">
                                   {formatAngkaId(it.totalRencana)}
                                 </td>
                                 <td className="border border-black px-1 py-1 text-right font-mono-num align-top">
@@ -867,7 +975,7 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
                             ))
                           )}
                           <tr className="font-bold">
-                            <td colSpan={4} className="border border-black px-1.5 py-1 text-right">
+                            <td colSpan={5} className="border border-black px-1.5 py-1 text-right">
                               Subtotal {g.kategori}
                             </td>
                             <td className="border border-black px-1 py-1 text-right font-mono-num">
