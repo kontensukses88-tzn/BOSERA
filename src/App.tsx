@@ -668,14 +668,28 @@ export default function App() {
                 <span className="text-xs font-medium pr-1 whitespace-nowrap">Menu</span>
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('dashboard')}
+              aria-label="Ke Dashboard"
+              title="Kembali ke Dashboard"
+              className={`inline-flex items-center gap-1.5 h-8 sm:h-7 px-2.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'dashboard'
+                  ? 'bg-sky-600 text-white shadow-sm'
+                  : 'bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100'
+              }`}
+            >
+              <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+              <span>Dashboard</span>
+            </button>
             <div className="flex items-center gap-1.5 text-xs text-slate-600 min-w-0 truncate">
-              <span className="hidden sm:inline font-semibold text-slate-900 truncate max-w-[180px] md:max-w-[260px]">
+              <span className="hidden sm:inline font-semibold text-slate-900 truncate max-w-[160px] md:max-w-[240px]">
                 {school.nama_sekolah}
               </span>
               <span aria-hidden="true" className="hidden sm:inline">/</span>
               <span className="hidden md:inline whitespace-nowrap">TA {school.tahun_anggaran}</span>
               <span aria-hidden="true" className="hidden md:inline">/</span>
-              <span className="text-sm sm:text-xs text-slate-900 font-semibold sm:font-medium truncate">
+              <span className="hidden sm:inline text-xs text-slate-900 font-medium truncate">
                 {activeNavLabel}
               </span>
             </div>

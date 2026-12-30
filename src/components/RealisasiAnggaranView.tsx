@@ -6,8 +6,6 @@ import {
   BarChart3,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   ClipboardList,
   CloudUpload,
   Copy,
@@ -99,7 +97,7 @@ interface RealisasiAnggaranViewProps {
   onTransactionsChanged?: (transactions: RealisasiTransaction[]) => void;
 }
 
-type RealisasiTab = 'MONTHLY' | 'ANALISIS' | 'RIWAYAT' | 'REKAP' | 'MASTER' | 'DANA';
+type RealisasiTab = 'MONTHLY' | 'ANALISIS' | 'RIWAYAT' | 'SI' | 'REKAP' | 'MASTER' | 'DANA';
 
 type DocSettingsFallback = Partial<{
   kabupaten: string;
@@ -195,7 +193,6 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   const [siSearch, setSiSearch] = useState<string>('');
   const [siMonthFilter, setSiMonthFilter] = useState<number>(0); // 0 = Semua
   const [siViewMode, setSiViewMode] = useState<'GRID' | 'TABLE'>('GRID');
-  const [showSiPanel, setShowSiPanel] = useState<boolean>(true);
   const [showSiSettings, setShowSiSettings] = useState<boolean>(false);
   const [docFallback, setDocFallback] = useState<DocSettingsFallback | undefined>(undefined);
 
@@ -940,7 +937,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
 
     if (selectedSaldo <= 0) {
       showNotice(
-        `Saldo ${metodeLabel} sedang Rp 0. Transaksi tidak dapat dilakukan dengan metode ${txMetodePembayaran === 'TUNAI' ? 'Tunai' : 'Non Tunai'}. Silakan atur di tab 6. Penerimaan Dana.`,
+        `Saldo ${metodeLabel} sedang Rp 0. Transaksi tidak dapat dilakukan dengan metode ${txMetodePembayaran === 'TUNAI' ? 'Tunai' : 'Non Tunai'}. Silakan atur di tab 7. Penerimaan Dana.`,
         false
       );
       return;
@@ -1568,11 +1565,16 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             icon: ShoppingCart,
           },
           { id: 'RIWAYAT', label: `3. Transaksi (${store.transactions.length})`, icon: CheckCircle2 },
-          { id: 'REKAP', label: `4. Rekap Realisasi`, icon: BarChart3 },
-          { id: 'MASTER', label: `5. Vendor & Jenis`, icon: Store },
+          {
+            id: 'SI',
+            label: `4. Standing Instruction (${siOrganized.allCount})`,
+            icon: Landmark,
+          },
+          { id: 'REKAP', label: `5. Rekap Realisasi`, icon: BarChart3 },
+          { id: 'MASTER', label: `6. Vendor & Jenis`, icon: Store },
           {
             id: 'DANA',
-            label: `6. Penerimaan Dana${penerimaanEntries.length > 0 ? ` (${penerimaanEntries.length})` : ''}`,
+            label: `7. Penerimaan Dana${penerimaanEntries.length > 0 ? ` (${penerimaanEntries.length})` : ''}`,
             icon: Banknote,
           },
         ] as const).map((t) => {
@@ -2619,7 +2621,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                               disabled={blocked}
                               title={
                                 blocked
-                                  ? `Saldo ${metodeLabel} tidak mencukupi. Atur di tab 6. Penerimaan Dana.`
+                                  ? `Saldo ${metodeLabel} tidak mencukupi. Atur di tab 7. Penerimaan Dana.`
                                   : 'Simpan transaksi realisasi'
                               }
                               className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2639,16 +2641,12 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
         </div>
       )}
 
-      {/* TAB 3: RIWAYAT TRANSAKSI */}
-      {tab === 'RIWAYAT' && (
+      {/* TAB 4: STANDING INSTRUCTION BANK */}
+      {tab === 'SI' && (
         <div className="space-y-5">
           {/* Standing Instruction per No. Bukti */}
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div
-              className={`px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 ${
-                showSiPanel && siOrganized.allCount > 0 ? 'border-b border-slate-200' : ''
-              }`}
-            >
+            <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
                   Standing Instruction Bank ({siOrganized.allCount} No. Bukti)
@@ -2674,30 +2672,18 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   <Settings className="w-3.5 h-3.5 text-black" />
                   <span className="text-black">Pengaturan Standing Instruction</span>
                 </button>
-                {siOrganized.allCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowSiPanel((prev) => !prev)}
-                    aria-expanded={showSiPanel}
-                    className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors"
-                  >
-                    {showSiPanel ? (
-                      <>
-                        <ChevronUp className="w-3.5 h-3.5" />
-                        <span>Sembunyikan</span>
-                      </>
-                    ) : (
-                      <>
-                        <ChevronDown className="w-3.5 h-3.5" />
-                        <span>Tampilkan</span>
-                      </>
-                    )}
-                  </button>
-                )}
               </div>
             </div>
 
-            {showSiPanel && siOrganized.allCount > 0 && (
+            {siOrganized.allCount === 0 && (
+              <div className="px-5 py-10 text-center space-y-2">
+                <p className="text-xs text-slate-500">
+                  Belum ada surat Standing Instruction. Catat transaksi realisasi terlebih dahulu pada tab 2. Analisis &amp; Belanja.
+                </p>
+              </div>
+            )}
+
+            {siOrganized.allCount > 0 && (
               <>
                 {/* Filter & View Controls */}
                 <div className="px-5 py-3 border-b border-slate-200 bg-slate-50/60 flex flex-col gap-2.5">
@@ -2923,7 +2909,12 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               </>
             )}
           </div>
+        </div>
+      )}
 
+      {/* TAB 3: RIWAYAT TRANSAKSI */}
+      {tab === 'RIWAYAT' && (
+        <div className="space-y-5">
           {/* Riwayat Transaksi */}
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
