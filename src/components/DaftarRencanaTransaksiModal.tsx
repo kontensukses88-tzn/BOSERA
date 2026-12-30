@@ -118,7 +118,7 @@ export const DaftarRencanaTransaksiModal: React.FC<
       aria-modal="true"
       aria-labelledby="daftar-rencana-modal-title"
     >
-      <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[94dvh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0 bg-slate-50/70">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -262,6 +262,9 @@ export const DaftarRencanaTransaksiModal: React.FC<
                     Kategori
                   </th>
                   <th className="px-2.5 py-2.5 text-right font-semibold whitespace-nowrap">
+                    Harga Satuan (Rp)
+                  </th>
+                  <th className="px-2.5 py-2.5 text-right font-semibold whitespace-nowrap">
                     Rencana (Rp)
                   </th>
                   <th className="px-2.5 py-2.5 text-right font-semibold whitespace-nowrap">
@@ -278,6 +281,12 @@ export const DaftarRencanaTransaksiModal: React.FC<
                   const rencana = Number(it.jumlahRencana) || 0;
                   const real = Number(it.jumlahRealisasi) || 0;
                   const selisih = rencana - real;
+                  const hargaSatuan =
+                    Number(it.hargaSatuan) > 0
+                      ? Number(it.hargaSatuan)
+                      : it.volRencana > 0
+                      ? Math.round(rencana / it.volRencana)
+                      : 0;
                   const status =
                     real === 0
                       ? { label: 'Belum', cls: 'bg-slate-100 text-slate-600 border-slate-200' }
@@ -324,6 +333,9 @@ export const DaftarRencanaTransaksiModal: React.FC<
                         {it.kategori}
                       </td>
                       <td className="px-2.5 py-2 text-right font-mono-num text-slate-700 whitespace-nowrap align-top">
+                        {formatRupiah(hargaSatuan)}
+                      </td>
+                      <td className="px-2.5 py-2 text-right font-mono-num text-slate-700 whitespace-nowrap align-top">
                         {formatRupiah(rencana)}
                       </td>
                       <td className="px-2.5 py-2 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap align-top">
@@ -349,7 +361,7 @@ export const DaftarRencanaTransaksiModal: React.FC<
               </tbody>
               <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-semibold text-slate-900">
                 <tr>
-                  <td colSpan={6} className="px-2.5 py-2.5 text-right uppercase text-[10.5px]">
+                  <td colSpan={7} className="px-2.5 py-2.5 text-right uppercase text-[10.5px]">
                     Total Rencana Transaksi ({items.length} item)
                   </td>
                   <td className="px-2.5 py-2.5 text-right font-mono-num whitespace-nowrap">

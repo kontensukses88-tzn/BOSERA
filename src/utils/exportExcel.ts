@@ -1594,7 +1594,12 @@ export async function exportRencanaTransaksiToExcel(
     row.getCell(5).value = uraianText;
     row.getCell(6).value = it.kategori || '-';
     row.getCell(7).value = volSat;
-    row.getCell(8).value = Number(it.hargaSatuan) || 0;
+    row.getCell(8).value =
+      Number(it.hargaSatuan) > 0
+        ? Number(it.hargaSatuan)
+        : it.volRencana > 0
+        ? Math.round(rencana / it.volRencana)
+        : 0;
     row.getCell(9).value = rencana;
     row.getCell(10).value = real;
     row.getCell(11).value = { formula: `I${r}-J${r}`, result: rencana - real };
