@@ -66,7 +66,7 @@ import {
 } from '../services/sheetsDb';
 import { APPS_SCRIPT_TEMPLATE, pushRealisasiTabsToGas } from '../services/sheetsGas';
 import { MONTH_NAMES, MONTH_SHORT, formatNumber, formatRupiah } from '../utils/rkasMath';
-import { formatTanggalIndo } from '../utils/terbilang';
+import { formatTanggalIndo, formatTanggalRealisasiList } from '../utils/terbilang';
 import {
   buildRealisasiMonthlyRows,
   makeCategoryBadgeClass,
@@ -1780,6 +1780,9 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                     />
                   </th>
                   <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">Bulan</th>
+                  <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">
+                    Tgl Realisasi
+                  </th>
                   <th className="px-3 py-2.5 text-left font-semibold min-w-[230px]">
                     Rincian Barang & Kegiatan
                   </th>
@@ -1817,6 +1820,20 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                           {MONTH_SHORT[r.bulan - 1]}
                         </div>
                         <div className="text-[10px] text-slate-500">T{r.tahap}</div>
+                      </td>
+                      <td
+                        className={`px-3 py-2 align-top whitespace-nowrap font-mono-num text-[11px] ${
+                          r.tanggalRealisasiList && r.tanggalRealisasiList.length > 0
+                            ? 'text-slate-700'
+                            : 'text-slate-400'
+                        }`}
+                        title={
+                          r.tanggalRealisasiList && r.tanggalRealisasiList.length > 0
+                            ? formatTanggalRealisasiList(r.tanggalRealisasiList)
+                            : 'Belum ada transaksi realisasi'
+                        }
+                      >
+                        {formatTanggalRealisasiList(r.tanggalRealisasiList, 2)}
                       </td>
                       <td className="px-3 py-2 align-top">
                         <div className="font-medium text-slate-900 leading-snug flex flex-wrap items-center gap-1.5">
@@ -1875,7 +1892,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                 })}
                 {filteredMonthlyRows.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
                       Tidak ada rincian belanja bulanan yang sesuai dengan filter.
                     </td>
                   </tr>

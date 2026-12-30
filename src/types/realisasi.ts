@@ -474,6 +474,7 @@ export interface RealisasiMonthlyLineRow {
   jumlahRencana: number;
   sudahRealisasi: number;
   sisa: number;
+  tanggalRealisasiList?: string[];
   inQueue: boolean;
   status: 'BELUM' | 'ANALISIS' | 'SEBAGIAN' | 'SELESAI';
 }

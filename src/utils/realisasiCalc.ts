@@ -131,9 +131,19 @@ export function buildRealisasiMonthlyRows(
   categoryOverrides: Record<string, RealisasiKategori>
 ): RealisasiMonthlyLineRow[] {
   const realizedByKey = new Map<string, number>();
+  const datesByKey = new Map<string, Set<string>>();
   for (const tx of transactions) {
+    const txTanggal = (tx.tanggal || '').trim();
     for (const ti of tx.items) {
       realizedByKey.set(ti.key, (realizedByKey.get(ti.key) || 0) + (Number(ti.jumlahRealisasi) || 0));
+      if (txTanggal) {
+        let dSet = datesByKey.get(ti.key);
+        if (!dSet) {
+          dSet = new Set<string>();
+          datesByKey.set(ti.key, dSet);
+        }
+        dSet.add(txTanggal);
+      }
     }
   }
 
@@ -186,6 +196,7 @@ export function buildRealisasiMonthlyRows(
         jumlahRencana,
         sudahRealisasi,
         sisa,
+        tanggalRealisasiList: Array.from(datesByKey.get(key) || []).sort(),
         inQueue,
         status,
       });

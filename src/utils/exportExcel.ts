@@ -15,7 +15,11 @@ import {
   computeMonthlyRecapBySnp,
 } from './rkasMath';
 import { REF_KEGIATAN_LIST } from '../data/refKegiatan';
-import { formatTanggalIndo } from './terbilang';
+import {
+  formatTanggalIndo,
+  formatTanggalRealisasiList,
+  formatTanggalSingkatId,
+} from './terbilang';
 
 export type ExportMode = 'active' | 'template';
 
@@ -963,12 +967,12 @@ export async function exportKategoriListToExcel(
     right: { style: 'thin' },
   };
 
-  ws.mergeCells('A1:J1');
+  ws.mergeCells('A1:K1');
   ws.getCell('A1').value = 'RINCIAN LIST ANGGARAN & BARANG PER KATEGORI';
   ws.getCell('A1').font = { name: 'Calibri', size: 13, bold: true };
   ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
-  ws.mergeCells('A2:J2');
+  ws.mergeCells('A2:K2');
   const subtitleParts = [
     `${school.nama_sekolah} (NPSN: ${school.npsn || '-'})`,
     `TA ${school.tahun_anggaran}`,
@@ -999,6 +1003,7 @@ export async function exportKategoriListToExcel(
         hargaMin: number;
         hargaMax: number;
         months: Set<number>;
+        tanggalRealisasiSet: Set<string>;
         totalVol: number;
         totalRencana: number;
         totalRealisasi: number;
@@ -1018,6 +1023,7 @@ export async function exportKategoriListToExcel(
           hargaMin: rowHarga > 0 ? rowHarga : Infinity,
           hargaMax: rowHarga,
           months: new Set<number>(),
+          tanggalRealisasiSet: new Set<string>(),
           totalVol: 0,
           totalRencana: 0,
           totalRealisasi: 0,
@@ -1029,6 +1035,11 @@ export async function exportKategoriListToExcel(
         if (entry.hargaSatuan === 0) entry.hargaSatuan = rowHarga;
       }
       entry.months.add(row.bulan);
+      if (row.tanggalRealisasiList) {
+        for (const d of row.tanggalRealisasiList) {
+          if (d && d.trim()) entry.tanggalRealisasiSet.add(d.trim());
+        }
+      }
       entry.totalVol += Number(row.volRencana) || 0;
       entry.totalRencana += Number(row.jumlahRencana) || 0;
       entry.totalRealisasi += Number(row.sudahRealisasi) || 0;
@@ -1038,7 +1049,7 @@ export async function exportKategoriListToExcel(
       (a, b) => b.totalRencana - a.totalRencana || a.namaBarang.localeCompare(b.namaBarang, 'id')
     );
 
-    ws.mergeCells(`A${r}:J${r}`);
+    ws.mergeCells(`A${r}:K${r}`);
     const titleCell = ws.getCell(`A${r}`);
     titleCell.value = `KATEGORI: ${kategori.toUpperCase()} (${itemsArr.length} barang/jasa)`;
     titleCell.font = { name: 'Calibri', size: 10.5, bold: true };
@@ -1052,6 +1063,7 @@ export async function exportKategoriListToExcel(
       'Nama Barang / Jasa',
       'Kegiatan',
       'Bulan',
+      'Tgl Realisasi',
       'Vol & Sat',
       'Harga Satuan (Rp)',
       'Rencana (Rp)',
@@ -1065,7 +1077,7 @@ export async function exportKategoriListToExcel(
       cell.font = { name: 'Calibri', size: 9.5, bold: true };
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
       cell.alignment = {
-        horizontal: i >= 6 ? 'right' : i === 0 || i === 4 ? 'center' : 'left',
+        horizontal: i >= 7 ? 'right' : i === 0 || i === 4 || i === 5 ? 'center' : 'left',
         vertical: 'middle',
       };
       cell.border = thinBorder;
@@ -1090,6 +1102,7 @@ export async function exportKategoriListToExcel(
         .sort((a, b) => a - b)
         .map((m) => MONTH_SHORT[m - 1])
         .join(', ');
+      const tglStr = formatTanggalRealisasiList(Array.from(it.tanggalRealisasiSet));
       const dataRow = ws.getRow(r);
       dataRow.getCell(1).value = idx + 1;
       dataRow.getCell(1).alignment = { horizontal: 'center' };
@@ -1100,34 +1113,36 @@ export async function exportKategoriListToExcel(
       dataRow.getCell(4).alignment = { wrapText: true };
       dataRow.getCell(5).value = bulanStr;
       dataRow.getCell(5).alignment = { horizontal: 'center', wrapText: true };
-      dataRow.getCell(6).value = `${it.totalVol} ${it.sat}`;
-      dataRow.getCell(6).alignment = { horizontal: 'right' };
-      dataRow.getCell(7).value = effectiveHarga;
-      dataRow.getCell(7).numFmt = '#,##0';
-      dataRow.getCell(8).value = it.totalRencana;
+      dataRow.getCell(6).value = tglStr;
+      dataRow.getCell(6).alignment = { horizontal: 'center', wrapText: true };
+      dataRow.getCell(7).value = `${it.totalVol} ${it.sat}`;
+      dataRow.getCell(7).alignment = { horizontal: 'right' };
+      dataRow.getCell(8).value = effectiveHarga;
       dataRow.getCell(8).numFmt = '#,##0';
-      dataRow.getCell(9).value = it.totalRealisasi;
+      dataRow.getCell(9).value = it.totalRencana;
       dataRow.getCell(9).numFmt = '#,##0';
-      dataRow.getCell(10).value = sisa;
+      dataRow.getCell(10).value = it.totalRealisasi;
       dataRow.getCell(10).numFmt = '#,##0';
-      for (let c = 1; c <= 10; c++) {
+      dataRow.getCell(11).value = sisa;
+      dataRow.getCell(11).numFmt = '#,##0';
+      for (let c = 1; c <= 11; c++) {
         dataRow.getCell(c).font = { name: 'Calibri', size: 9.5 };
         dataRow.getCell(c).border = thinBorder;
       }
       r += 1;
     });
 
-    ws.mergeCells(`A${r}:G${r}`);
+    ws.mergeCells(`A${r}:H${r}`);
     const subRow = ws.getRow(r);
     subRow.getCell(1).value = `Subtotal ${kategori}`;
     subRow.getCell(1).alignment = { horizontal: 'right' };
-    subRow.getCell(8).value = subRencana;
-    subRow.getCell(8).numFmt = '#,##0';
-    subRow.getCell(9).value = subRealisasi;
+    subRow.getCell(9).value = subRencana;
     subRow.getCell(9).numFmt = '#,##0';
-    subRow.getCell(10).value = Math.max(0, subRencana - subRealisasi);
+    subRow.getCell(10).value = subRealisasi;
     subRow.getCell(10).numFmt = '#,##0';
-    for (let c = 1; c <= 10; c++) {
+    subRow.getCell(11).value = Math.max(0, subRencana - subRealisasi);
+    subRow.getCell(11).numFmt = '#,##0';
+    for (let c = 1; c <= 11; c++) {
       subRow.getCell(c).font = { name: 'Calibri', size: 9.5, bold: true };
       subRow.getCell(c).border = thinBorder;
       subRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
@@ -1137,23 +1152,23 @@ export async function exportKategoriListToExcel(
     r += 2;
   }
 
-  ws.mergeCells(`A${r}:G${r}`);
+  ws.mergeCells(`A${r}:H${r}`);
   const grandRow = ws.getRow(r);
   grandRow.getCell(1).value = `GRAND TOTAL (${periodLabel.toUpperCase()})`;
   grandRow.getCell(1).alignment = { horizontal: 'right' };
-  grandRow.getCell(8).value = grandRencana;
-  grandRow.getCell(8).numFmt = '#,##0';
-  grandRow.getCell(9).value = grandRealisasi;
+  grandRow.getCell(9).value = grandRencana;
   grandRow.getCell(9).numFmt = '#,##0';
-  grandRow.getCell(10).value = Math.max(0, grandRencana - grandRealisasi);
+  grandRow.getCell(10).value = grandRealisasi;
   grandRow.getCell(10).numFmt = '#,##0';
-  for (let c = 1; c <= 10; c++) {
+  grandRow.getCell(11).value = Math.max(0, grandRencana - grandRealisasi);
+  grandRow.getCell(11).numFmt = '#,##0';
+  for (let c = 1; c <= 11; c++) {
     grandRow.getCell(c).font = { name: 'Calibri', size: 10, bold: true };
     grandRow.getCell(c).border = thinBorder;
     grandRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
   }
 
-  [5, 17, 36, 30, 15, 13, 16, 15, 15, 15].forEach((w, idx) => {
+  [5, 17, 34, 28, 13, 18, 13, 15, 15, 15, 15].forEach((w, idx) => {
     ws.getColumn(idx + 1).width = w;
   });
 
@@ -1291,14 +1306,14 @@ export async function exportRencanaTransaksiToExcel(
     },
   });
 
-  // 12 columns (A..L)
-  const colWidths = [5, 10, 22, 28, 34, 19, 13, 15, 16, 16, 15, 13];
+  // 13 columns (A..M)
+  const colWidths = [5, 9, 14, 21, 26, 32, 18, 12, 15, 15, 15, 14, 12];
   colWidths.forEach((w, i) => {
     ws.getColumn(i + 1).width = w;
   });
 
   // --- BLOCK A: TITLE BANNER ---
-  ws.mergeCells('A1:L1');
+  ws.mergeCells('A1:M1');
   const titleCell = ws.getCell('A1');
   titleCell.value = 'DAFTAR RENCANA TRANSAKSI REALISASI ANGGARAN';
   titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -1306,7 +1321,7 @@ export async function exportRencanaTransaksiToExcel(
   titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
   ws.getRow(1).height = 30;
 
-  ws.mergeCells('A2:L2');
+  ws.mergeCells('A2:M2');
   const subTitleCell = ws.getCell('A2');
   subTitleCell.value = `${namaSekolah.toUpperCase()}  |  NPSN: ${npsn}  |  TAHUN ANGGARAN ${tahun}  |  NO. BUKTI: ${payload.noBukti || '-'}`;
   subTitleCell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FFDBEAFE' } };
@@ -1372,7 +1387,7 @@ export async function exportRencanaTransaksiToExcel(
     ws.mergeCells(`A${r}:B${r}`);
     ws.mergeCells(`C${r}:F${r}`);
     ws.mergeCells(`G${r}:H${r}`);
-    ws.mergeCells(`I${r}:L${r}`);
+    ws.mergeCells(`I${r}:M${r}`);
 
     const ll = ws.getCell(`A${r}`);
     ll.value = mr.lLabel;
@@ -1398,7 +1413,7 @@ export async function exportRencanaTransaksiToExcel(
     rv.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
     rv.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true, indent: 1 };
 
-    for (let c = 1; c <= 12; c++) {
+    for (let c = 1; c <= 13; c++) {
       ws.getCell(r, c).border = softBorder;
     }
     ws.getRow(r).height = estimateRowHeight(
@@ -1468,7 +1483,7 @@ export async function exportRencanaTransaksiToExcel(
     },
     {
       fromCol: 11,
-      toCol: 12,
+      toCol: 13,
       label: 'SERAPAN (%)',
       value: totalRencana > 0 ? totalBruto / totalRencana : 0,
       numFmt: '0.0%',
@@ -1518,20 +1533,21 @@ export async function exportRencanaTransaksiToExcel(
   ws.getRow(r - 1).height = 10;
 
   // --- BLOCK D: MAIN TABLE ---
-  ws.mergeCells(`A${r}:L${r}`);
+  ws.mergeCells(`A${r}:M${r}`);
   const sec1 = ws.getCell(`A${r}`);
   sec1.value = `A. DAFTAR RENCANA TRANSAKSI (${payload.items.length} ITEM BELANJA)`;
   sec1.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1E3A8A' } };
   sec1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
   sec1.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
   ws.getRow(r).height = 20;
-  for (let c = 1; c <= 12; c++) ws.getCell(r, c).border = darkBorder;
+  for (let c = 1; c <= 13; c++) ws.getCell(r, c).border = darkBorder;
   r++;
 
   const headerRowIdx = r;
   const tableHeaders = [
     'No',
     'Bulan',
+    'Tgl Realisasi',
     'Kode Anggaran / Rekening',
     'Kegiatan',
     'Uraian Barang / Jasa',
@@ -1554,9 +1570,9 @@ export async function exportRencanaTransaksiToExcel(
     cell.border = darkBorder;
     cell.alignment = {
       horizontal:
-        col === 1 || col === 2 || col === 7 || col === 12
+        col === 1 || col === 2 || col === 3 || col === 8 || col === 13
           ? 'center'
-          : col >= 8 && col <= 11
+          : col >= 9 && col <= 12
           ? 'right'
           : 'left',
       vertical: 'middle',
@@ -1565,11 +1581,12 @@ export async function exportRencanaTransaksiToExcel(
   });
   ws.autoFilter = {
     from: { row: headerRowIdx, column: 1 },
-    to: { row: headerRowIdx, column: 12 },
+    to: { row: headerRowIdx, column: 13 },
   };
   r++;
 
   const dataStartRow = r;
+  const tglRealisasiShort = payload.tanggal ? formatTanggalSingkatId(payload.tanggal) : '-';
   payload.items.forEach((it, idx) => {
     const row = ws.getRow(r);
     const rencana = Number(it.jumlahRencana) || 0;
@@ -1589,22 +1606,23 @@ export async function exportRencanaTransaksiToExcel(
 
     row.getCell(1).value = idx + 1;
     row.getCell(2).value = MONTH_SHORT[(it.bulan || 1) - 1] || '-';
-    row.getCell(3).value = kodeText || '-';
-    row.getCell(4).value = it.uraianKegiatan || '-';
-    row.getCell(5).value = uraianText;
-    row.getCell(6).value = it.kategori || '-';
-    row.getCell(7).value = volSat;
-    row.getCell(8).value =
+    row.getCell(3).value = tglRealisasiShort;
+    row.getCell(4).value = kodeText || '-';
+    row.getCell(5).value = it.uraianKegiatan || '-';
+    row.getCell(6).value = uraianText;
+    row.getCell(7).value = it.kategori || '-';
+    row.getCell(8).value = volSat;
+    row.getCell(9).value =
       Number(it.hargaSatuan) > 0
         ? Number(it.hargaSatuan)
         : it.volRencana > 0
         ? Math.round(rencana / it.volRencana)
         : 0;
-    row.getCell(9).value = rencana;
-    row.getCell(10).value = real;
-    row.getCell(11).value = { formula: `I${r}-J${r}`, result: rencana - real };
-    row.getCell(12).value = {
-      formula: `IF(J${r}=0,"Belum",IF(J${r}=I${r},"Sesuai",IF(J${r}<I${r},"Sebagian","Melebihi")))`,
+    row.getCell(10).value = rencana;
+    row.getCell(11).value = real;
+    row.getCell(12).value = { formula: `J${r}-K${r}`, result: rencana - real };
+    row.getCell(13).value = {
+      formula: `IF(K${r}=0,"Belum",IF(K${r}=J${r},"Sesuai",IF(K${r}<J${r},"Sebagian","Melebihi")))`,
       result: real === 0 ? 'Belum' : real === rencana ? 'Sesuai' : real < rencana ? 'Sebagian' : 'Melebihi',
     };
 
@@ -1617,42 +1635,42 @@ export async function exportRencanaTransaksiToExcel(
         ? { bg: 'FFFEF3C7', fg: 'FF92400E' }
         : { bg: 'FFFEE2E2', fg: 'FF991B1B' };
 
-    for (let c = 1; c <= 12; c++) {
+    for (let c = 1; c <= 13; c++) {
       const cell = row.getCell(c);
       cell.border = softBorder;
       cell.font = {
-        name: c === 3 ? 'Consolas' : 'Calibri',
-        size: c === 3 ? 8.5 : 9,
-        bold: c === 5 || c === 10 || c === 12,
-        color: { argb: c === 12 ? statusColors.fg : 'FF0F172A' },
+        name: c === 4 ? 'Consolas' : 'Calibri',
+        size: c === 4 ? 8.5 : 9,
+        bold: c === 6 || c === 11 || c === 13,
+        color: { argb: c === 13 ? statusColors.fg : 'FF0F172A' },
       };
       cell.fill = {
         type: 'pattern',
         pattern: 'solid',
-        fgColor: { argb: c === 12 ? statusColors.bg : rowBg },
+        fgColor: { argb: c === 13 ? statusColors.bg : rowBg },
       };
       cell.alignment = {
         horizontal:
-          c === 1 || c === 2 || c === 7 || c === 12
+          c === 1 || c === 2 || c === 3 || c === 8 || c === 13
             ? 'center'
-            : c >= 8 && c <= 11
+            : c >= 9 && c <= 12
             ? 'right'
             : 'left',
         vertical: 'middle',
-        wrapText: c === 3 || c === 4 || c === 5 || c === 6 || c === 7,
+        wrapText: c === 4 || c === 5 || c === 6 || c === 7 || c === 8,
       };
     }
-    row.getCell(8).numFmt = '#,##0';
     row.getCell(9).numFmt = '#,##0';
     row.getCell(10).numFmt = '#,##0';
     row.getCell(11).numFmt = '#,##0';
+    row.getCell(12).numFmt = '#,##0';
 
     row.height = estimateRowHeight(
       [
-        { text: kodeText, colWidth: colWidths[2] },
-        { text: it.uraianKegiatan || '', colWidth: colWidths[3] },
-        { text: uraianText, colWidth: colWidths[4] },
-        { text: it.kategori || '', colWidth: colWidths[5] },
+        { text: kodeText, colWidth: colWidths[3] },
+        { text: it.uraianKegiatan || '', colWidth: colWidths[4] },
+        { text: uraianText, colWidth: colWidths[5] },
+        { text: it.kategori || '', colWidth: colWidths[6] },
       ],
       22,
       13.5
@@ -1664,40 +1682,40 @@ export async function exportRencanaTransaksiToExcel(
   // Total Row
   const totRow = ws.getRow(r);
   totRow.height = 24;
-  ws.mergeCells(`A${r}:H${r}`);
+  ws.mergeCells(`A${r}:I${r}`);
   totRow.getCell(1).value = `TOTAL RENCANA & REALISASI (${payload.items.length} ITEM)`;
   totRow.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' };
-  totRow.getCell(9).value =
-    dataEndRow >= dataStartRow
-      ? { formula: `SUM(I${dataStartRow}:I${dataEndRow})`, result: totalRencana }
-      : 0;
   totRow.getCell(10).value =
     dataEndRow >= dataStartRow
-      ? { formula: `SUM(J${dataStartRow}:J${dataEndRow})`, result: totalBruto }
+      ? { formula: `SUM(J${dataStartRow}:J${dataEndRow})`, result: totalRencana }
       : 0;
   totRow.getCell(11).value =
     dataEndRow >= dataStartRow
-      ? { formula: `SUM(K${dataStartRow}:K${dataEndRow})`, result: totalRencana - totalBruto }
+      ? { formula: `SUM(K${dataStartRow}:K${dataEndRow})`, result: totalBruto }
       : 0;
   totRow.getCell(12).value =
     dataEndRow >= dataStartRow
+      ? { formula: `SUM(L${dataStartRow}:L${dataEndRow})`, result: totalRencana - totalBruto }
+      : 0;
+  totRow.getCell(13).value =
+    dataEndRow >= dataStartRow
       ? {
-          formula: `IF(I${r}=0,0,J${r}/I${r})`,
+          formula: `IF(J${r}=0,0,K${r}/J${r})`,
           result: totalRencana > 0 ? totalBruto / totalRencana : 0,
         }
       : 0;
-  totRow.getCell(9).numFmt = '#,##0';
   totRow.getCell(10).numFmt = '#,##0';
   totRow.getCell(11).numFmt = '#,##0';
-  totRow.getCell(12).numFmt = '0.0%';
+  totRow.getCell(12).numFmt = '#,##0';
+  totRow.getCell(13).numFmt = '0.0%';
 
-  for (let c = 1; c <= 12; c++) {
+  for (let c = 1; c <= 13; c++) {
     const cell = totRow.getCell(c);
     cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
     cell.border = totalRowBorder;
-    if (c >= 9 && c <= 11) cell.alignment = { horizontal: 'right', vertical: 'middle' };
-    if (c === 12) cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    if (c >= 10 && c <= 12) cell.alignment = { horizontal: 'right', vertical: 'middle' };
+    if (c === 13) cell.alignment = { horizontal: 'center', vertical: 'middle' };
   }
   r++;
 
@@ -1706,15 +1724,15 @@ export async function exportRencanaTransaksiToExcel(
     const addAdjRow = (label: string, amount: number, isNetto = false) => {
       const aRow = ws.getRow(r);
       aRow.height = isNetto ? 22 : 19;
-      ws.mergeCells(`A${r}:I${r}`);
+      ws.mergeCells(`A${r}:J${r}`);
       aRow.getCell(1).value = label;
       aRow.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' };
-      aRow.getCell(10).value = amount;
-      aRow.getCell(10).numFmt = '#,##0';
-      aRow.getCell(10).alignment = { horizontal: 'right', vertical: 'middle' };
-      ws.mergeCells(`K${r}:L${r}`);
-      aRow.getCell(11).value = '';
-      for (let c = 1; c <= 12; c++) {
+      aRow.getCell(11).value = amount;
+      aRow.getCell(11).numFmt = '#,##0';
+      aRow.getCell(11).alignment = { horizontal: 'right', vertical: 'middle' };
+      ws.mergeCells(`L${r}:M${r}`);
+      aRow.getCell(12).value = '';
+      for (let c = 1; c <= 13; c++) {
         const cell = aRow.getCell(c);
         cell.font = {
           name: 'Calibri',
@@ -1821,10 +1839,10 @@ export async function exportRencanaTransaksiToExcel(
   ws.getCell(`A${r}`).font = { name: 'Calibri', size: 9.5 };
   ws.getCell(`A${r}`).alignment = { horizontal: 'center' };
 
-  ws.mergeCells(`I${r}:L${r}`);
-  ws.getCell(`I${r}`).value = `${kota ? `${kota}, ` : ''}${tglFormatted}`;
-  ws.getCell(`I${r}`).font = { name: 'Calibri', size: 9.5 };
-  ws.getCell(`I${r}`).alignment = { horizontal: 'center' };
+  ws.mergeCells(`J${r}:M${r}`);
+  ws.getCell(`J${r}`).value = `${kota ? `${kota}, ` : ''}${tglFormatted}`;
+  ws.getCell(`J${r}`).font = { name: 'Calibri', size: 9.5 };
+  ws.getCell(`J${r}`).alignment = { horizontal: 'center' };
   r++;
 
   ws.mergeCells(`A${r}:D${r}`);
@@ -1832,10 +1850,10 @@ export async function exportRencanaTransaksiToExcel(
   ws.getCell(`A${r}`).font = { name: 'Calibri', size: 9.5, bold: true };
   ws.getCell(`A${r}`).alignment = { horizontal: 'center' };
 
-  ws.mergeCells(`I${r}:L${r}`);
-  ws.getCell(`I${r}`).value = 'Bendahara';
-  ws.getCell(`I${r}`).font = { name: 'Calibri', size: 9.5, bold: true };
-  ws.getCell(`I${r}`).alignment = { horizontal: 'center' };
+  ws.mergeCells(`J${r}:M${r}`);
+  ws.getCell(`J${r}`).value = 'Bendahara';
+  ws.getCell(`J${r}`).font = { name: 'Calibri', size: 9.5, bold: true };
+  ws.getCell(`J${r}`).alignment = { horizontal: 'center' };
   r += 4;
 
   ws.mergeCells(`A${r}:D${r}`);
@@ -1843,10 +1861,10 @@ export async function exportRencanaTransaksiToExcel(
   ws.getCell(`A${r}`).font = { name: 'Calibri', size: 9.5, bold: true, underline: true };
   ws.getCell(`A${r}`).alignment = { horizontal: 'center' };
 
-  ws.mergeCells(`I${r}:L${r}`);
-  ws.getCell(`I${r}`).value = bendaharaNama;
-  ws.getCell(`I${r}`).font = { name: 'Calibri', size: 9.5, bold: true, underline: true };
-  ws.getCell(`I${r}`).alignment = { horizontal: 'center' };
+  ws.mergeCells(`J${r}:M${r}`);
+  ws.getCell(`J${r}`).value = bendaharaNama;
+  ws.getCell(`J${r}`).font = { name: 'Calibri', size: 9.5, bold: true, underline: true };
+  ws.getCell(`J${r}`).alignment = { horizontal: 'center' };
   r++;
 
   ws.mergeCells(`A${r}:D${r}`);
@@ -1854,10 +1872,10 @@ export async function exportRencanaTransaksiToExcel(
   ws.getCell(`A${r}`).font = { name: 'Calibri', size: 9 };
   ws.getCell(`A${r}`).alignment = { horizontal: 'center' };
 
-  ws.mergeCells(`I${r}:L${r}`);
-  ws.getCell(`I${r}`).value = `NIP. ${bendaharaNip}`;
-  ws.getCell(`I${r}`).font = { name: 'Calibri', size: 9 };
-  ws.getCell(`I${r}`).alignment = { horizontal: 'center' };
+  ws.mergeCells(`J${r}:M${r}`);
+  ws.getCell(`J${r}`).value = `NIP. ${bendaharaNip}`;
+  ws.getCell(`J${r}`).font = { name: 'Calibri', size: 9 };
+  ws.getCell(`J${r}`).alignment = { horizontal: 'center' };
 
   // =========================================================================
   // SHEET 2 (Optional): DAFTAR PENERIMA HONOR
@@ -1891,7 +1909,7 @@ export async function exportRencanaTransaksiToExcel(
     wsH.getRow(1).height = 28;
 
     wsH.mergeCells('A2:K2');
-    wsH.getCell('A2').value = `${namaSekolah.toUpperCase()}  |  No. Bukti: ${payload.noBukti || '-'}  |  Bulan ${bulanNama} ${tahun}`;
+    wsH.getCell('A2').value = `${namaSekolah.toUpperCase()}  |  No. Bukti: ${payload.noBukti || '-'}  |  Tgl Realisasi: ${tglFormatted}  |  Bulan ${bulanNama} ${tahun}`;
     wsH.getCell('A2').font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FFDBEAFE' } };
     wsH.getCell('A2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
     wsH.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };

@@ -119,6 +119,49 @@ export function formatTanggalIndo(isoDate: string): string {
   return `${dd} ${BULAN_INDO[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+const BULAN_SINGKAT_INDO = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+export function formatTanggalSingkatId(isoDate: string): string {
+  const d = parseLocalDate(isoDate);
+  if (!d) return (isoDate || '').trim() || '-';
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${dd} ${BULAN_SINGKAT_INDO[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+export function formatTanggalRealisasiList(
+  dates?: string[],
+  maxInline?: number
+): string {
+  if (!dates || dates.length === 0) return '-';
+  const uniq = Array.from(
+    new Set(dates.map((d) => (d || '').trim()).filter(Boolean))
+  ).sort((a, b) => {
+    const da = parseLocalDate(a);
+    const db = parseLocalDate(b);
+    if (da && db) return da.getTime() - db.getTime();
+    return a.localeCompare(b);
+  });
+  if (uniq.length === 0) return '-';
+  if (maxInline && uniq.length > maxInline) {
+    const shown = uniq.slice(0, maxInline).map(formatTanggalSingkatId);
+    return `${shown.join(', ')} +${uniq.length - maxInline}`;
+  }
+  return uniq.map(formatTanggalSingkatId).join(', ');
+}
+
 export function getPartsTanggalIndo(isoDate: string): {
   hari: string;
   tanggal: string;

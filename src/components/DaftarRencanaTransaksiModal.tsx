@@ -12,7 +12,7 @@ import {
 } from '../types/realisasi';
 import { SchoolProfile } from '../types/rkas';
 import { MONTH_SHORT, formatRupiah } from '../utils/rkasMath';
-import { formatTanggalIndo } from '../utils/terbilang';
+import { formatTanggalIndo, formatTanggalSingkatId } from '../utils/terbilang';
 import { exportRencanaTransaksiToExcel } from '../utils/exportExcel';
 
 interface DaftarRencanaTransaksiModalProps {
@@ -249,6 +249,9 @@ export const DaftarRencanaTransaksiModal: React.FC<
                 <tr>
                   <th className="px-2 py-2.5 text-center font-semibold w-8">No</th>
                   <th className="px-2 py-2.5 text-center font-semibold w-12">Bln</th>
+                  <th className="px-2 py-2.5 text-center font-semibold whitespace-nowrap">
+                    Tgl Realisasi
+                  </th>
                   <th className="px-2.5 py-2.5 text-left font-semibold min-w-[165px]">
                     Kode / Kegiatan
                   </th>
@@ -306,6 +309,12 @@ export const DaftarRencanaTransaksiModal: React.FC<
                       <td className="px-2 py-2 text-center font-medium text-slate-700 whitespace-nowrap align-top">
                         {MONTH_SHORT[(it.bulan || 1) - 1] || '-'}
                       </td>
+                      <td
+                        className="px-2 py-2 text-center font-mono-num text-slate-700 whitespace-nowrap align-top"
+                        title={transaction.tanggal ? formatTanggalIndo(transaction.tanggal) : undefined}
+                      >
+                        {transaction.tanggal ? formatTanggalSingkatId(transaction.tanggal) : '-'}
+                      </td>
                       <td className="px-2.5 py-2 align-top">
                         <div className="font-mono-num text-[10px] text-blue-900 leading-snug">
                           {it.kodeAnggaran || it.kodeRekening}
@@ -361,7 +370,7 @@ export const DaftarRencanaTransaksiModal: React.FC<
               </tbody>
               <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-semibold text-slate-900">
                 <tr>
-                  <td colSpan={7} className="px-2.5 py-2.5 text-right uppercase text-[10.5px]">
+                  <td colSpan={8} className="px-2.5 py-2.5 text-right uppercase text-[10.5px]">
                     Total Rencana Transaksi ({items.length} item)
                   </td>
                   <td className="px-2.5 py-2.5 text-right font-mono-num whitespace-nowrap">
