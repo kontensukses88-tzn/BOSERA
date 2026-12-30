@@ -137,7 +137,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto space-y-5 flex-1">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
           {notice && (
             <div
               className={`px-4 py-2.5 text-xs rounded-lg border ${

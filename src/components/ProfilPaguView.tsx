@@ -92,7 +92,7 @@ export const ProfilPaguView: React.FC<ProfilPaguViewProps> = ({
   const totalT2 = sources.reduce((a, b) => a + (Number(b.pagu_tahap_2) || 0), 0);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
+    <div className="p-3.5 sm:p-6 max-w-5xl mx-auto space-y-5 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">

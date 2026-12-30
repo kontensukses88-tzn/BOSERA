@@ -511,9 +511,9 @@ export const StandingInstructionModal: React.FC<StandingInstructionModalProps> =
         )}
 
         {/* Printable A4 Sheet (margin 1,5 cm, fit all columns on one page) */}
-        <div className="overflow-y-auto flex-1 bg-slate-200/70 p-4 sm:p-6 print:bg-white print:p-0 print:m-0 print:overflow-visible">
-          <div className="doc-print-root flex justify-center print:block print:bg-white">
-            <section className="doc-sheet doc-sheet-portrait doc-sheet-si bg-white mx-auto border border-slate-200 text-black font-sans text-[9pt] leading-[1.35] print:border-0 print:shadow-none print:bg-white">
+        <div className="overflow-auto touch-scroll-x flex-1 bg-slate-200/70 p-2.5 sm:p-6 print:bg-white print:p-0 print:m-0 print:overflow-visible">
+          <div className="doc-print-root w-fit min-w-full flex justify-center print:w-auto print:min-w-0 print:block print:bg-white">
+            <section className="doc-sheet doc-sheet-portrait doc-sheet-si doc-preview-responsive bg-white mx-auto border border-slate-200 text-black font-sans text-[9pt] leading-[1.35] print:border-0 print:shadow-none print:bg-white">
             {/* KOP SURAT */}
             <div className="flex items-center justify-between gap-3 pb-2 border-b-[3px] border-double border-black">
               <div className="w-[68px] h-[68px] shrink-0 flex items-center justify-center">

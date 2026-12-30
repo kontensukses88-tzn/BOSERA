@@ -717,8 +717,8 @@ export const RealisasiKategoriListCard: React.FC<RealisasiKategoriListCardProps>
               </div>
 
               {/* Printable Sheet */}
-              <div className="kategori-print-scroll overflow-y-auto flex-1 bg-slate-200/70 p-4 sm:p-6">
-                <section className="kategori-print-sheet bg-white mx-auto w-[210mm] max-w-full p-[15mm] border border-slate-200 text-black font-sans text-[8pt] leading-[1.3]">
+              <div className="kategori-print-scroll overflow-auto touch-scroll-x flex-1 bg-slate-200/70 p-2.5 sm:p-6">
+                <section className="kategori-print-sheet bg-white mx-auto w-[210mm] min-w-[640px] sm:min-w-0 max-w-none sm:max-w-full p-4 sm:p-[15mm] border border-slate-200 text-black font-sans text-[8pt] leading-[1.3]">
                   {/* Header */}
                   <div className="text-center border-b-2 border-black pb-2 mb-3">
                     <div className="text-[11pt] font-bold uppercase tracking-wide">

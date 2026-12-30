@@ -1331,7 +1331,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   // Locked gate screen
   if (!isLocked) {
     return (
-      <div className="p-6 max-w-3xl mx-auto">
+      <div className="p-3.5 sm:p-6 max-w-3xl mx-auto">
         <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
           <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />
@@ -1408,7 +1408,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
   }
 
   return (
-    <div className="p-5 space-y-5 max-w-7xl mx-auto print:p-0 print:space-y-0 print:max-w-none print:m-0 print:bg-white">
+    <div className="p-3.5 sm:p-5 space-y-4 sm:space-y-5 max-w-7xl mx-auto print:p-0 print:space-y-0 print:max-w-none print:m-0 print:bg-white">
       <div className={viewingTx || activeSiGroup ? 'space-y-5 print:hidden' : 'space-y-5'}>
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1558,7 +1558,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
       </div>
 
       {/* Main Sub-Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#009bfe] text-[#cc5e5e] rounded-lg w-fit">
+      <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 p-1 bg-[#009bfe] text-[#cc5e5e] rounded-lg w-full sm:w-fit max-w-full overflow-x-auto touch-scroll-x">
         {([
           { id: 'MONTHLY', label: '1. Rincian Belanja Bulanan', icon: ClipboardList },
           {
@@ -1699,7 +1699,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px]">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -3161,7 +3161,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                 placeholder="NPWP (opsional)"
                 className="h-8 px-2.5 bg-white border border-slate-300 rounded-md font-mono-num"
               />
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   type="text"
                   value={vNamaBank}
@@ -3174,7 +3174,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   value={vRekening}
                   onChange={(e) => setVRekening(e.target.value)}
                   placeholder="No. Rekening (opsional)"
-                  className="h-8 px-2.5 bg-white border border-slate-300 rounded-md col-span-2 font-mono-num"
+                  className="h-8 px-2.5 bg-white border border-slate-300 rounded-md sm:col-span-2 font-mono-num"
                 />
               </div>
               <input
@@ -3460,7 +3460,7 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             )}
 
             {effectiveTab === 'PERENCANAAN' && (
-              <div className="p-6 print:p-0">
+              <div className="p-2.5 sm:p-6 print:p-0">
                 <DokumenPerencanaanSheet
                   transaction={viewingTx}
                   school={school}

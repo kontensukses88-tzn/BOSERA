@@ -63,7 +63,7 @@ const AnalisisSignatures: React.FC<{
   return (
     <div className="print-break-inside-avoid grid grid-cols-3 gap-4 mt-4 text-[8.5pt] text-black">
       {[
-        { prefix: 'Mengetahui,', role: 'Komite Sekolah,', name: settings.namaKomite || '........................' },
+        { prefix: 'Mengetahui,', role: 'Pengawas Bina,', name: school.nama_pengawas || '........................', nip: school.nip_pengawas || '-' },
         { prefix: '', role: 'Kepala Sekolah,', name: school.nama_kepsek, nip: school.nip_kepsek || '-', underline: true },
         { prefix: `${settings.kabupaten}, ${tglTtd}`, role: 'Bendahara,', name: school.nama_bendahara, nip: school.nip_bendahara || '-' },
       ].map((sig) => (

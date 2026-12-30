@@ -22,6 +22,8 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
   onLockBudget,
   onUnlockBudget,
 }) => {
+  const [mobileExpanded, setMobileExpanded] = React.useState(false);
+
   const sources = school.sumber_dana_list && school.sumber_dana_list.length > 0
     ? school.sumber_dana_list
     : [
@@ -68,10 +70,96 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
   return (
     <section
       aria-label="Kontrol Saldo Pagu dan Tahap Pencairan"
-      className="no-print sticky top-0 z-20 shrink-0 bg-white border-b border-slate-200 px-4 py-1.5"
+      className="no-print lg:sticky lg:top-0 z-20 shrink-0 bg-white border-b border-slate-200 px-3 sm:px-4 py-1.5"
     >
-      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 flex-1 min-w-0">
+      {/* Compact mobile summary row (< md) */}
+      <div className="flex md:hidden items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setMobileExpanded((prev) => !prev)}
+          aria-expanded={mobileExpanded}
+          className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left py-1 px-2 -mx-1 rounded-md hover:bg-slate-50 active:bg-slate-100"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] leading-tight">
+              <span className="font-semibold text-slate-800 whitespace-nowrap">
+                Pagu {school.tahun_anggaran}
+              </span>
+              <span aria-hidden="true" className="text-slate-300">·</span>
+              {isBalanced ? (
+                <span className="text-emerald-700 font-medium whitespace-nowrap">Seimbang</span>
+              ) : sisaTotal < 0 ? (
+                <span className="text-red-700 font-medium whitespace-nowrap">Defisit</span>
+              ) : (
+                <span className="text-amber-700 font-medium whitespace-nowrap">Sisa</span>
+              )}
+              {(overT1 || overT2) && (
+                <span className="text-red-600 font-semibold whitespace-nowrap">(!)</span>
+              )}
+            </div>
+            <div className="text-[11px] font-mono-num text-slate-600 truncate leading-tight mt-0.5">
+              Selisih:{' '}
+              <span
+                className={`font-semibold ${
+                  sisaTotal === 0
+                    ? 'text-emerald-700'
+                    : sisaTotal < 0
+                    ? 'text-red-700'
+                    : 'text-amber-700'
+                }`}
+              >
+                {formatRupiah(sisaTotal)}
+              </span>
+              <span className="text-slate-400"> · {mobileExpanded ? 'Tutup' : 'Rincian'}</span>
+            </div>
+          </div>
+          <svg
+            className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+              mobileExpanded ? 'rotate-180' : ''
+            }`}
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+            aria-hidden="true"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        {isLocked ? (
+          <button
+            type="button"
+            onClick={onUnlockBudget}
+            title="Anggaran terkunci. Klik untuk membuka kunci."
+            className="inline-flex items-center gap-1 h-9 px-2.5 text-[11px] font-semibold text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-md hover:bg-emerald-100 shrink-0 whitespace-nowrap"
+          >
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span>Terkunci</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!isBalanced}
+            onClick={onLockBudget}
+            className={`inline-flex items-center gap-1 h-9 px-2.5 text-[11px] font-semibold rounded-md border shrink-0 whitespace-nowrap ${
+              isBalanced
+                ? 'bg-emerald-700 text-white border-emerald-700 hover:bg-emerald-800'
+                : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+            }`}
+          >
+            <LockOpen className="w-3.5 h-3.5 shrink-0" />
+            <span>Kunci</span>
+          </button>
+        )}
+      </div>
+
+      <div
+        className={`${
+          mobileExpanded ? 'flex mt-2 pt-2 border-t border-slate-100' : 'hidden md:flex'
+        } flex-wrap lg:flex-nowrap items-center justify-between gap-2`}
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full lg:w-auto lg:flex-1 min-w-0">
           {/* Tahunan */}
           <div className="border border-slate-200 rounded-md px-2.5 py-1 bg-slate-50/70 min-w-0">
             <div className="flex items-center justify-between gap-1.5 leading-tight">
@@ -218,13 +306,13 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
         </div>
 
         {/* Sumber Dana Filter & Lock Action */}
-        <div className="shrink-0 flex items-center gap-1.5">
+        <div className="shrink-0 flex items-center gap-1.5 w-full md:w-auto">
           <select
             aria-label="Filter Sumber Dana"
             title="Filter Sumber Dana"
             value={activeSumberDana}
             onChange={(e) => onChangeSumberDanaFilter(e.target.value)}
-            className="h-8 px-2.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-blue-900"
+            className="flex-1 md:flex-none h-9 md:h-8 px-2.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-blue-900"
           >
             <option value="ALL">Semua Sumber Dana</option>
             {sources.map((src) => (
@@ -234,43 +322,49 @@ export const PaguControlBar: React.FC<PaguControlBarProps> = ({
             ))}
           </select>
 
-          {isLocked ? (
-            <button
-              type="button"
-              onClick={onUnlockBudget}
-              title="Anggaran terkunci agar database RKAS tidak berubah. Klik untuk membuka kunci."
-              className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-md hover:bg-emerald-100 transition-colors whitespace-nowrap"
-            >
-              <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span>Terkunci</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={!isBalanced}
-              onClick={onLockBudget}
-              title={
-                isBalanced
-                  ? overT1 || overT2
-                    ? 'Total Pagu sama dengan total anggaran (selisih Rp 0). Kertas Kerja tetap dapat dikunci meskipun Tahap 1/2 tidak sesuai.'
-                    : 'Kunci anggaran RKAS (selisih Rp 0) agar database tidak berubah dan siap direalisasikan'
-                  : 'Total Pagu harus sama dengan total anggaran Kertas Kerja (selisih Rp 0) untuk mengunci'
-              }
-              className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
-                isBalanced
-                  ? 'bg-emerald-700 text-white border-emerald-700 hover:bg-emerald-800'
-                  : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-              }`}
-            >
-              <LockOpen className="w-3.5 h-3.5 shrink-0" />
-              <span>Kunci Anggaran</span>
-            </button>
-          )}
+          <div className="hidden md:block shrink-0">
+            {isLocked ? (
+              <button
+                type="button"
+                onClick={onUnlockBudget}
+                title="Anggaran terkunci agar database RKAS tidak berubah. Klik untuk membuka kunci."
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-md hover:bg-emerald-100 transition-colors whitespace-nowrap"
+              >
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>Terkunci</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!isBalanced}
+                onClick={onLockBudget}
+                title={
+                  isBalanced
+                    ? overT1 || overT2
+                      ? 'Total Pagu sama dengan total anggaran (selisih Rp 0). Kertas Kerja tetap dapat dikunci meskipun Tahap 1/2 tidak sesuai.'
+                      : 'Kunci anggaran RKAS (selisih Rp 0) agar database tidak berubah dan siap direalisasikan'
+                    : 'Total Pagu harus sama dengan total anggaran Kertas Kerja (selisih Rp 0) untuk mengunci'
+                }
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
+                  isBalanced
+                    ? 'bg-emerald-700 text-white border-emerald-700 hover:bg-emerald-800'
+                    : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                }`}
+              >
+                <LockOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Kunci Anggaran</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {(overT1 || overT2 || (!isBalanced && totalBelanja > 0)) && (
-        <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] leading-tight text-slate-700 pt-1 border-t border-slate-100">
+        <div
+          className={`${
+            mobileExpanded ? 'flex' : 'hidden md:flex'
+          } mt-1 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-tight text-slate-700 pt-1 border-t border-slate-100`}
+        >
           {overT1 && (
             <span className="inline-flex items-center gap-1 font-medium text-red-700">
               <AlertOctagon className="w-3 h-3 shrink-0" />

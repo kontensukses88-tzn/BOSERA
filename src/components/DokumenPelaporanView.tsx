@@ -97,7 +97,13 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
     }
   });
   const [saveToast, setSaveToast] = useState<string | null>(null);
-  const [previewScale, setPreviewScale] = useState<number>(1);
+  const [previewScale, setPreviewScale] = useState<number>(() => {
+    if (typeof window === 'undefined') return 1;
+    if (window.innerWidth < 460) return 0.4;
+    if (window.innerWidth < 680) return 0.5;
+    if (window.innerWidth < 1024) return 0.75;
+    return 1;
+  });
   const [realisasiData, setRealisasiData] = useState<RealisasiStoreState | null>(null);
   const [kasMonth, setKasMonth] = useState<number | 'all'>(1);
   const [kasEditorMonth, setKasEditorMonth] = useState<number>(1);
@@ -375,7 +381,11 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
   };
 
   const scaleClass =
-    previewScale <= 0.65
+    previewScale <= 0.42
+      ? 'doc-preview-scale-40'
+      : previewScale <= 0.52
+      ? 'doc-preview-scale-50'
+      : previewScale <= 0.65
       ? 'doc-preview-scale-60'
       : previewScale <= 0.78
       ? 'doc-preview-scale-75'
@@ -470,6 +480,8 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
               onChange={(e) => setPreviewScale(Number(e.target.value))}
               className="h-8 px-2 text-xs bg-white border border-slate-300 rounded-md text-slate-700"
             >
+              <option value={0.4}>Zoom 40%</option>
+              <option value={0.5}>Zoom 50%</option>
               <option value={0.6}>Zoom 60%</option>
               <option value={0.75}>Zoom 75%</option>
               <option value={0.82}>Zoom 85%</option>
@@ -587,7 +599,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
         </div>
 
         {/* Document Selector Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto touch-scroll-x pb-1 sm:pb-0">
           {DOC_TABS.map((tab) => {
             const active = activeDoc === tab.id;
             return (
@@ -1105,10 +1117,13 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
               <div className="text-[11px] font-semibold text-slate-700">
                 Baris Tambahan Daftar Tim Penyusun RKAS (No. 6–10)
               </div>
-              <div className="grid grid-cols-1 gap-1.5">
+              <div className="grid grid-cols-1 gap-2 sm:gap-1.5">
                 {settings.daftarTimRows.slice(0, 5).map((row, idx) => (
-                  <div key={row.id} className="grid grid-cols-12 gap-2 text-xs">
-                    <span className="col-span-1 flex items-center justify-center text-[11px] font-medium text-slate-500">
+                  <div
+                    key={row.id}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs p-2 sm:p-0 bg-slate-50 sm:bg-transparent rounded-md sm:rounded-none border border-slate-200 sm:border-0"
+                  >
+                    <span className="sm:col-span-1 flex items-center sm:justify-center text-[11px] font-semibold sm:font-medium text-slate-600 sm:text-slate-500">
                       #{idx + 6}
                     </span>
                     <input
@@ -1116,21 +1131,21 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
                       placeholder="Nama lengkap"
                       value={row.nama}
                       onChange={(e) => updateExtraMember(idx, { nama: e.target.value })}
-                      className="col-span-4 h-7 px-2 bg-white border border-slate-300 rounded"
+                      className="sm:col-span-4 h-8 sm:h-7 px-2 bg-white border border-slate-300 rounded"
                     />
                     <input
                       type="text"
                       placeholder="NIP"
                       value={row.nip}
                       onChange={(e) => updateExtraMember(idx, { nip: e.target.value })}
-                      className="col-span-3 h-7 px-2 bg-white border border-slate-300 rounded font-mono-num"
+                      className="sm:col-span-3 h-8 sm:h-7 px-2 bg-white border border-slate-300 rounded font-mono-num"
                     />
                     <input
                       type="text"
                       placeholder="Jabatan"
                       value={row.jabatan}
                       onChange={(e) => updateExtraMember(idx, { jabatan: e.target.value })}
-                      className="col-span-4 h-7 px-2 bg-white border border-slate-300 rounded"
+                      className="sm:col-span-4 h-8 sm:h-7 px-2 bg-white border border-slate-300 rounded"
                     />
                   </div>
                 ))}
@@ -1176,12 +1191,27 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-1 gap-1.5">
+              <div className="grid grid-cols-1 gap-2 sm:gap-1.5">
                 {activePbjRows.map((row, idx) => (
-                  <div key={row.id} className="grid grid-cols-12 gap-2 text-xs items-center">
-                    <span className="col-span-1 flex items-center justify-center text-[11px] font-medium text-slate-500">
-                      #{idx + 1}
-                    </span>
+                  <div
+                    key={row.id}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs items-stretch sm:items-center p-2 sm:p-0 bg-slate-50 sm:bg-transparent rounded-md sm:rounded-none border border-slate-200 sm:border-0"
+                  >
+                    <div className="sm:col-span-1 flex items-center justify-between sm:justify-center">
+                      <span className="text-[11px] font-semibold sm:font-medium text-slate-600 sm:text-slate-500">
+                        #{idx + 1}
+                      </span>
+                      {activePbjRows.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removePbjMember(idx)}
+                          title="Hapus anggota"
+                          className="sm:hidden p-1 text-red-600 hover:bg-red-50 rounded"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="text"
                       placeholder={
@@ -1193,30 +1223,30 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
                       }
                       value={row.nama}
                       onChange={(e) => updatePbjMember(idx, { nama: e.target.value })}
-                      className="col-span-3 h-7 px-2 bg-white border border-slate-300 rounded"
+                      className="sm:col-span-3 h-8 sm:h-7 px-2 bg-white border border-slate-300 rounded"
                     />
                     <input
                       type="text"
                       placeholder="NIP"
                       value={row.nip}
                       onChange={(e) => updatePbjMember(idx, { nip: e.target.value })}
-                      className="col-span-3 h-7 px-2 bg-white border border-slate-300 rounded font-mono-num"
+                      className="sm:col-span-3 h-8 sm:h-7 px-2 bg-white border border-slate-300 rounded font-mono-num"
                     />
                     <input
                       type="text"
                       placeholder="Jabatan Kedinasan"
                       value={row.jabatanKedinasan}
                       onChange={(e) => updatePbjMember(idx, { jabatanKedinasan: e.target.value })}
-                      className="col-span-2 h-7 px-2 bg-white border border-slate-300 rounded"
+                      className="sm:col-span-2 h-8 sm:h-7 px-2 bg-white border border-slate-300 rounded"
                     />
                     <input
                       type="text"
                       placeholder="Jabatan dalam Tim"
                       value={row.jabatanTim}
                       onChange={(e) => updatePbjMember(idx, { jabatanTim: e.target.value })}
-                      className="col-span-2 h-7 px-2 bg-white border border-slate-300 rounded"
+                      className="sm:col-span-2 h-8 sm:h-7 px-2 bg-white border border-slate-300 rounded"
                     />
-                    <div className="col-span-1 flex justify-center">
+                    <div className="hidden sm:flex sm:col-span-1 justify-center">
                       {activePbjRows.length > 1 && (
                         <button
                           type="button"
@@ -1495,7 +1525,7 @@ export const DokumenPelaporanView: React.FC<DokumenPelaporanViewProps> = ({
       </div>
 
       {/* Document Preview & Print Stage */}
-      <div className="flex-1 overflow-auto bg-slate-300/70 p-4 md:p-6 print:block print:bg-white print:p-0 print:overflow-visible print:h-auto">
+      <div className="flex-1 overflow-auto touch-scroll-x bg-slate-300/70 p-2.5 sm:p-4 md:p-6 print:block print:bg-white print:p-0 print:overflow-visible print:h-auto">
         <div className={`doc-print-root mx-auto flex flex-col items-center gap-6 print:gap-0 print:block ${scaleClass}`}>
           {(activeDoc === 'all' || activeDoc === 'data_bos') && (
             <DocDataDanaBos school={school} settings={settings} agg={agg} />

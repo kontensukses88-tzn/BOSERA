@@ -730,7 +730,7 @@ export const MasterReferensiView: React.FC<MasterReferensiViewProps> = ({
   };
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto">
+    <div className="p-3.5 sm:p-6 space-y-4 sm:space-y-5 max-w-7xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">
@@ -2299,7 +2299,7 @@ export const MasterReferensiView: React.FC<MasterReferensiViewProps> = ({
                 className="w-full h-9 px-3 text-xs border border-slate-300 rounded-lg"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Satuan</label>
                 <input

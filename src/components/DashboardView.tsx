@@ -291,9 +291,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const recentTxs = stats.txs.slice(0, 5);
 
   return (
-    <div className="p-5 lg:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-3.5 sm:p-5 lg:p-6 max-w-7xl mx-auto space-y-5 sm:space-y-6">
       {/* Hero Banner */}
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-teal-900 text-white p-6 lg:p-7">
+      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-teal-900 text-white p-4 sm:p-6 lg:p-7">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sky-200">
@@ -303,7 +303,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <span aria-hidden="true">·</span>
               <span>Tahun Anggaran {school.tahun_anggaran}</span>
             </div>
-            <h1 className="text-2xl lg:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
               Pusat Pengelolaan RKAS &amp; Realisasi Anggaran
             </h1>
             <p className="text-sm text-slate-200/90 leading-relaxed">

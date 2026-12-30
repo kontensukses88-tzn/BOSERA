@@ -242,7 +242,7 @@ export const RecapView: React.FC<RecapViewProps> = ({
   const showDimension = mainTab === 'ALL' || mainTab === 'DIMENSION';
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="p-3.5 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl mx-auto">
       {/* Header & View Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>

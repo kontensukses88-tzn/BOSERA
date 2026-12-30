@@ -287,7 +287,7 @@ export const PrintRbkView: React.FC<PrintRbkViewProps> = ({
       : `Bulan ${MONTH_NAMES[monthFilter - 1]}`;
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-5">
+    <div className="p-3.5 sm:p-5 md:p-6 max-w-7xl mx-auto space-y-4 sm:space-y-5">
       {/* Control & Workflow Panel (hidden during print) */}
       <div className="no-print grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Export Actions */}

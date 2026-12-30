@@ -35,7 +35,7 @@ interface PanduanPdfViewProps {
 
 type GuideSectionFilter = 'ALL' | 'INTRO' | 'PLAN' | 'REALISASI' | 'REPORT';
 
-const ZOOM_LEVELS = [60, 75, 85, 100] as const;
+const ZOOM_LEVELS = [40, 50, 60, 75, 85, 100] as const;
 const TOTAL_PAGES = 18;
 
 const Guide3DImage: React.FC<{
@@ -178,7 +178,13 @@ const TipStrip: React.FC<{
 };
 
 export const PanduanPdfView: React.FC<PanduanPdfViewProps> = ({ school }) => {
-  const [zoom, setZoom] = useState<(typeof ZOOM_LEVELS)[number]>(85);
+  const [zoom, setZoom] = useState<(typeof ZOOM_LEVELS)[number]>(() => {
+    if (typeof window === 'undefined') return 85;
+    if (window.innerWidth < 460) return 40;
+    if (window.innerWidth < 680) return 50;
+    if (window.innerWidth < 1024) return 75;
+    return 85;
+  });
   const [section, setSection] = useState<GuideSectionFilter>('ALL');
 
   const schoolName = school.nama_sekolah || 'Sekolah Pengguna BOSERA';
@@ -221,8 +227,8 @@ export const PanduanPdfView: React.FC<PanduanPdfViewProps> = ({ school }) => {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg border border-slate-200">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg border border-slate-200 max-w-full overflow-x-auto touch-scroll-x">
             {(
               [
                 { id: 'ALL', label: 'Semua (18)' },
@@ -236,7 +242,7 @@ export const PanduanPdfView: React.FC<PanduanPdfViewProps> = ({ school }) => {
                 key={btn.id}
                 type="button"
                 onClick={() => setSection(btn.id)}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   section === btn.id
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
@@ -247,7 +253,7 @@ export const PanduanPdfView: React.FC<PanduanPdfViewProps> = ({ school }) => {
             ))}
           </div>
 
-          <div className="hidden sm:flex items-center gap-1 border border-slate-200 rounded-md px-1.5 py-0.5 bg-white">
+          <div className="flex items-center gap-1 border border-slate-200 rounded-md px-1.5 py-0.5 bg-white">
             <button
               type="button"
               onClick={() => {
@@ -289,7 +295,7 @@ export const PanduanPdfView: React.FC<PanduanPdfViewProps> = ({ school }) => {
       </div>
 
       {/* Document Pages */}
-      <div className="flex-1 overflow-auto p-6 print:p-0">
+      <div className="flex-1 overflow-auto touch-scroll-x p-3 sm:p-6 print:p-0">
         <div
           className={`doc-print-root mx-auto flex flex-col items-center gap-7 print:gap-0 doc-preview-scale-${zoom}`}
         >

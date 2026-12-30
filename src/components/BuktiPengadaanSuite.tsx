@@ -2237,7 +2237,8 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
       )}
 
       {/* Printable A4 Portrait Sheets */}
-      <div className="doc-print-root flex flex-col items-center gap-5 bg-slate-200/70 p-4 rounded-lg overflow-x-auto print:bg-white print:p-0 print:gap-0 print:block print:overflow-visible">
+      <div className="doc-print-root flex flex-col items-center gap-5 bg-slate-200/70 p-2.5 sm:p-4 rounded-lg overflow-x-auto touch-scroll-x print:bg-white print:p-0 print:gap-0 print:block print:overflow-visible">
+        <div className="flex flex-col items-center gap-5 doc-preview-responsive print:contents">
         {isHonorOrUpah ? (
           <>
             {activeDoc === 'ALL' && (
@@ -2284,6 +2285,7 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
             )}
           </>
         )}
+        </div>
       </div>
     </div>
   );

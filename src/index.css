@@ -9,6 +9,11 @@
 
   html {
     font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -79,6 +84,24 @@
   padding: 15mm;
 }
 
+.rkas-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
+.touch-scroll-x {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.doc-preview-scale-40 {
+  zoom: 0.4;
+}
+.doc-preview-scale-45 {
+  zoom: 0.45;
+}
+.doc-preview-scale-50 {
+  zoom: 0.5;
+}
 .doc-preview-scale-60 {
   zoom: 0.6;
 }
@@ -90,6 +113,30 @@
 }
 .doc-preview-scale-100 {
   zoom: 1;
+}
+
+.doc-preview-responsive {
+  zoom: 0.44;
+}
+@media (min-width: 480px) {
+  .doc-preview-responsive {
+    zoom: 0.56;
+  }
+}
+@media (min-width: 640px) {
+  .doc-preview-responsive {
+    zoom: 0.72;
+  }
+}
+@media (min-width: 1024px) {
+  .doc-preview-responsive {
+    zoom: 1;
+  }
+}
+@media print {
+  .doc-preview-responsive {
+    zoom: 1 !important;
+  }
 }
 
 @media print {

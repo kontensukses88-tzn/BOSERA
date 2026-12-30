@@ -240,19 +240,19 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-item-title"
     >
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-200 shrink-0">
-          <div>
-            <h2 id="add-item-title" className="text-lg font-semibold text-slate-900">
+        <div className="flex items-start sm:items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200 shrink-0">
+          <div className="min-w-0">
+            <h2 id="add-item-title" className="text-base sm:text-lg font-semibold text-slate-900">
               Tambah Rincian Anggaran RKAS 2027
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 leading-snug">
               Pilih 1 kegiatan ARKAS 4 ({activeKegiatanList.length} entri), lalu centang satu atau beberapa item dari Katalog Barang/Jasa & Modal ({(activeDefaultCatalog.length + customRefs.length).toLocaleString('id-ID')} item) untuk sekali input.
             </p>
           </div>
@@ -267,19 +267,19 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
         </div>
 
         {/* Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Column 1: Pilih Kegiatan ARKAS 4 */}
             <div className="flex flex-col border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
+              <div className="px-3.5 sm:px-4 py-3 bg-slate-50 border-b border-slate-200">
                 <div className="text-sm font-semibold text-slate-900">
                   1. Referensi Kegiatan ARKAS 4 (Level 1–3)
                 </div>
-                <div className="mt-2.5 flex gap-2">
+                <div className="mt-2.5 flex flex-col sm:flex-row gap-2">
                   <select
                     value={snpFilter}
                     onChange={(e) => setSnpFilter(e.target.value)}
-                    className="w-44 h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800"
+                    className="w-full sm:w-44 h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800"
                   >
                     <option value="ALL">Semua SNP</option>
                     {kegSnpOptions.map((s) => (
@@ -341,8 +341,8 @@ export const AddItemModal: React.FC<AddItemModalProps> = ({
 
             {/* Column 2: Pencarian & Multi-Select Katalog Barang/Jasa & Modal */}
             <div className="flex flex-col border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
-                <div className="flex items-center justify-between gap-2">
+              <div className="px-3.5 sm:px-4 py-3 bg-slate-50 border-b border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-slate-900">
                     2. Katalog Rekening & Standar Harga (Level 4–5)
                   </span>

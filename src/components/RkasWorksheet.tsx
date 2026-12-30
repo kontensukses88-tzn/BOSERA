@@ -912,18 +912,18 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
   return (
     <div className="flex flex-col flex-1 min-h-0">
       {/* Toolbar */}
-      <div className="relative z-50 px-4 py-1.5 bg-white border-b border-slate-200 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 shrink-0">
-        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 min-w-0">
-          <div className="relative flex items-center gap-1 shrink-0">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+      <div className="relative z-20 lg:z-50 px-3 sm:px-4 py-2 sm:py-1.5 bg-white border-b border-slate-200 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 min-w-0 w-full xl:w-auto">
+          <div className="relative flex items-center gap-1 flex-1 sm:flex-none min-w-[160px]">
+            <div className="relative flex-1 sm:flex-none">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Cari barang, rekening..."
                 aria-label="Filter barang, kode rekening, atau kegiatan"
-                className="w-44 2xl:w-56 h-8 pl-8 pr-2.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-900"
+                className="w-full sm:w-44 2xl:w-56 h-9 sm:h-8 pl-8 pr-2.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-900"
               />
             </div>
             {searchTerm && (
@@ -1004,7 +1004,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
             <div
               role="group"
               aria-label="Filter status realisasi uraian"
-              className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md border border-slate-200 shrink-0"
+              className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md border border-slate-200 max-w-full overflow-x-auto touch-scroll-x shrink-0"
             >
               {([
                 {
@@ -1550,7 +1550,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
         </div>
       ) : (
         /* Horizontal & Vertical Scrollable RBK Matrix with Sticky Frozen Header & Left Columns */
-        <div className="flex-1 min-h-[260px] overflow-auto rkas-scroll bg-white relative z-0">
+        <div className="flex-1 min-h-[60vh] md:min-h-[260px] overflow-auto rkas-scroll bg-white relative z-0">
           <table
             className="border-collapse table-fixed text-xs"
             style={{ width: `${tableWidthPx}px` }}
@@ -1575,19 +1575,19 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
               <tr className="bg-slate-900 text-white">
                 <th
                   rowSpan={2}
-                  className="sticky left-0 z-40 bg-slate-900 px-3 py-2 text-left font-semibold border-r border-slate-700"
+                  className="lg:sticky lg:left-0 lg:z-40 bg-slate-900 px-3 py-2 text-left font-semibold border-r border-slate-700"
                 >
                   Kode Program / Anggaran
                 </th>
                 <th
                   rowSpan={2}
-                  className="sticky left-[155px] z-40 bg-slate-900 px-3 py-2 text-left font-semibold border-r border-slate-700"
+                  className="lg:sticky lg:left-[155px] lg:z-40 bg-slate-900 px-3 py-2 text-left font-semibold border-r border-slate-700"
                 >
                   Uraian Kegiatan / Rekening / Rincian Barang
                 </th>
                 <th
                   rowSpan={2}
-                  className="sticky left-[430px] z-40 bg-slate-900 px-3 py-2 text-right font-semibold border-r-2 border-slate-600 shadow-[2px_0_6px_rgba(0,0,0,0.08)]"
+                  className="lg:sticky lg:left-[430px] lg:z-40 bg-slate-900 px-3 py-2 text-right font-semibold border-r-2 border-slate-600 lg:shadow-[2px_0_6px_rgba(0,0,0,0.08)]"
                 >
                   Total Tahunan
                 </th>
@@ -1676,7 +1676,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                   <React.Fragment key={snpKey}>
                     {/* LEVEL 1: SNP / Program */}
                     <tr className="bg-blue-900 font-semibold text-white">
-                      <td className="sticky left-0 z-20 bg-blue-900 px-3 py-2 font-mono-num border-r border-blue-800 overflow-hidden">
+                      <td className="lg:sticky lg:left-0 lg:z-20 bg-blue-900 px-3 py-2 font-mono-num border-r border-blue-800 overflow-hidden">
                         <button
                           type="button"
                           onClick={() => toggleNode(snpKey)}
@@ -1693,7 +1693,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                       <td
                         onClick={() => toggleNode(snpKey)}
                         title={snpCollapsed ? 'Klik untuk membuka SNP ini' : 'Klik untuk menutup SNP ini'}
-                        className="sticky left-[155px] z-20 bg-blue-900 px-3 py-2 border-r border-blue-800 cursor-pointer hover:bg-blue-800 transition-colors"
+                        className="lg:sticky lg:left-[155px] lg:z-20 bg-blue-900 px-3 py-2 border-r border-blue-800 cursor-pointer hover:bg-blue-800 transition-colors"
                       >
                         <span>SNP: {snp.nama}</span>
                         {snpCollapsed && (
@@ -1702,7 +1702,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                           </span>
                         )}
                       </td>
-                      <td className="sticky left-[430px] z-20 bg-blue-900 px-3 py-2 text-right font-mono-num border-r-2 border-blue-800">
+                      <td className="lg:sticky lg:left-[430px] lg:z-20 bg-blue-900 px-3 py-2 text-right font-mono-num border-r-2 border-blue-800">
                         {formatRupiah(snp.tot)}
                       </td>
                       <td colSpan={totalColSpanMatrix} className="bg-blue-900" />
@@ -1725,7 +1725,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                             <React.Fragment key={kompKey}>
                               {/* LEVEL 2: Sub-Program / Komponen */}
                               <tr className="bg-blue-200 font-semibold text-slate-900">
-                                <td className="sticky left-0 z-20 bg-blue-200 px-3 py-1.5 pl-6 font-mono-num border-r border-blue-300 overflow-hidden">
+                                <td className="lg:sticky lg:left-0 lg:z-20 bg-blue-200 px-3 py-1.5 pl-6 font-mono-num border-r border-blue-300 overflow-hidden">
                                   <button
                                     type="button"
                                     onClick={() => toggleNode(kompKey)}
@@ -1742,7 +1742,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                 <td
                                   onClick={() => toggleNode(kompKey)}
                                   title={kompCollapsed ? 'Klik untuk membuka program ini' : 'Klik untuk menutup program ini'}
-                                  className="sticky left-[155px] z-20 bg-blue-200 px-3 py-1.5 border-r border-blue-300 cursor-pointer hover:bg-blue-300/70 transition-colors"
+                                  className="lg:sticky lg:left-[155px] lg:z-20 bg-blue-200 px-3 py-1.5 border-r border-blue-300 cursor-pointer hover:bg-blue-300/70 transition-colors"
                                 >
                                   <span>{komp.nama}</span>
                                   {kompCollapsed && (
@@ -1751,7 +1751,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                     </span>
                                   )}
                                 </td>
-                                <td className="sticky left-[430px] z-20 bg-blue-200 px-3 py-1.5 text-right font-mono-num border-r-2 border-blue-300">
+                                <td className="lg:sticky lg:left-[430px] lg:z-20 bg-blue-200 px-3 py-1.5 text-right font-mono-num border-r-2 border-blue-300">
                                   {formatRupiah(komp.tot)}
                                 </td>
                                 <td colSpan={totalColSpanMatrix} className="bg-blue-200" />
@@ -1783,7 +1783,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                         {/* LEVEL 3: Kegiatan */}
                                         <tr className={`${kegBg} font-medium ${kegText}`}>
                                           <td
-                                            className={`sticky left-0 z-20 ${kegBg} px-3 py-1.5 pl-8 font-mono-num border-r ${kegBorder} overflow-hidden ${
+                                            className={`lg:sticky lg:left-0 lg:z-20 ${kegBg} px-3 py-1.5 pl-8 font-mono-num border-r ${kegBorder} overflow-hidden ${
                                               isKegPrioritas ? 'border-l-4 border-l-orange-600' : ''
                                             }`}
                                           >
@@ -1812,7 +1812,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                           <td
                                             onClick={() => toggleNode(kegKey)}
                                             title={kegCollapsed ? 'Klik untuk membuka kegiatan ini' : 'Klik untuk menutup kegiatan ini'}
-                                            className={`sticky left-[155px] z-20 ${kegBg} px-3 py-1.5 border-r ${kegBorder} cursor-pointer hover:brightness-95 transition`}
+                                            className={`lg:sticky lg:left-[155px] lg:z-20 ${kegBg} px-3 py-1.5 border-r ${kegBorder} cursor-pointer hover:brightness-95 transition`}
                                           >
                                             <div className="flex flex-wrap items-center gap-1.5">
                                               <span>{keg.uraian}</span>
@@ -1828,7 +1828,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                               )}
                                             </div>
                                           </td>
-                                          <td className={`sticky left-[430px] z-20 ${kegBg} px-3 py-1.5 text-right font-mono-num border-r-2 ${kegBorder}`}>
+                                          <td className={`lg:sticky lg:left-[430px] lg:z-20 ${kegBg} px-3 py-1.5 text-right font-mono-num border-r-2 ${kegBorder}`}>
                                             {formatRupiah(keg.tot)}
                                           </td>
                                           <td colSpan={totalColSpanMatrix} className={kegBg} />
@@ -1898,16 +1898,16 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                               <React.Fragment key={rek.kodeAnggaran}>
                                                 {/* LEVEL 4: Header Rekening / Kode Anggaran */}
                                                 <tr className="bg-slate-200 text-slate-900 font-medium">
-                                                  <td className="sticky left-0 z-20 bg-slate-200 px-3 py-1.5 pl-10 font-mono-num text-[11px] border-r border-slate-300 overflow-hidden truncate">
+                                                  <td className="lg:sticky lg:left-0 lg:z-20 bg-slate-200 px-3 py-1.5 pl-10 font-mono-num text-[11px] border-r border-slate-300 overflow-hidden truncate">
                                                     {rek.kodeRekening}
                                                   </td>
-                                                  <td className="sticky left-[155px] z-20 bg-slate-200 px-3 py-1.5 text-[11px] border-r border-slate-300">
+                                                  <td className="lg:sticky lg:left-[155px] lg:z-20 bg-slate-200 px-3 py-1.5 text-[11px] border-r border-slate-300">
                                                     <span className="font-mono-num text-slate-600 mr-1.5">
                                                       {rek.kodeAnggaran}
                                                     </span>
                                                     — {rek.namaRekening}
                                                   </td>
-                                                  <td className="sticky left-[430px] z-20 bg-slate-200 px-3 py-1.5 text-right font-mono-num border-r-2 border-slate-300">
+                                                  <td className="lg:sticky lg:left-[430px] lg:z-20 bg-slate-200 px-3 py-1.5 text-right font-mono-num border-r-2 border-slate-300">
                                                     {formatRupiah(rek.tot)}
                                                   </td>
                                                   <td colSpan={totalColSpanMatrix} className="bg-slate-200" />
@@ -1967,7 +1967,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                       } ${rowBg}`}
                                                     >
                                                       <td
-                                                        className={`sticky left-0 z-20 px-3 py-2 pl-11 font-mono-num text-[11px] ${
+                                                        className={`lg:sticky lg:left-0 lg:z-20 px-3 py-2 pl-11 font-mono-num text-[11px] ${
                                                           isPrioritas
                                                             ? 'text-orange-950 border-l-4 border-l-orange-600 border-r-orange-200'
                                                             : 'text-slate-500 border-r-slate-200'
@@ -1983,7 +1983,7 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                         </div>
                                                       </td>
                                                       <td
-                                                        className={`sticky left-[155px] z-20 px-3 py-2 border-r ${
+                                                        className={`lg:sticky lg:left-[155px] lg:z-20 px-3 py-2 border-r ${
                                                           isPrioritas ? 'border-orange-200' : 'border-slate-200'
                                                         } ${stickyBg}`}
                                                       >
@@ -2045,11 +2045,11 @@ export const RkasWorksheet: React.FC<RkasWorksheetProps> = ({
                                                         )}
                                                       </td>
                                                       <td
-                                                        className={`sticky left-[430px] z-20 px-3 py-2 text-right font-mono-num font-semibold ${
+                                                        className={`lg:sticky lg:left-[430px] lg:z-20 px-3 py-2 text-right font-mono-num font-semibold ${
                                                           isPrioritas
                                                             ? 'text-orange-950 border-orange-300'
                                                             : 'text-slate-900 border-slate-300'
-                                                        } border-r-2 shadow-[2px_0_6px_rgba(0,0,0,0.04)] ${stickyBg}`}
+                                                        } border-r-2 lg:shadow-[2px_0_6px_rgba(0,0,0,0.04)] ${stickyBg}`}
                                                       >
                                                         <div>{formatRupiah(item.total_tahunan)}</div>
                                                         <div

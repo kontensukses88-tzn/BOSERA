@@ -305,7 +305,7 @@ export const EditRealisasiTransactionModal: React.FC<
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 text-xs">
+        <div className="p-3.5 sm:p-5 overflow-y-auto space-y-4 text-xs">
           {error && (
             <div className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
               {error}
