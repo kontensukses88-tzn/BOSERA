@@ -123,6 +123,29 @@ export const KONSUMSI_KODE_REKENING = [
 
 const KONSUMSI_KODE_SET = new Set<string>(KONSUMSI_KODE_REKENING);
 
+export const NOTULA_RAPAT_KODE_REKENING = [
+  '5.1.02.01.01.0052',
+  '5.1.02.01.01.0055',
+] as const;
+
+const NOTULA_RAPAT_KODE_SET = new Set<string>(NOTULA_RAPAT_KODE_REKENING);
+
+export function isNotulenRapatTransaction(
+  tx: Pick<RealisasiTransaction, 'items'> | null | undefined
+): boolean {
+  if (!tx || !Array.isArray(tx.items) || tx.items.length === 0) return false;
+  return tx.items.some((it) => {
+    const rek = (it.kodeRekening || '').replace(/\s+/g, '');
+    if (rek && NOTULA_RAPAT_KODE_SET.has(rek)) return true;
+    const ang = (it.kodeAnggaran || '').replace(/\s+/g, '');
+    if (!ang) return false;
+    for (const code of NOTULA_RAPAT_KODE_REKENING) {
+      if (ang.includes(code)) return true;
+    }
+    return false;
+  });
+}
+
 export function isKonsumsiTransaction(
   tx: Pick<RealisasiTransaction, 'items'> | null | undefined
 ): boolean {
@@ -143,6 +166,13 @@ export interface DaftarHadirPesertaEntry {
   id: string;
   nama: string;
   jabatan: string;
+}
+
+export interface DaftarHadirTemplate {
+  id: string;
+  nama: string;
+  peserta: DaftarHadirPesertaEntry[];
+  updatedAt: string;
 }
 
 export interface RealisasiAnalysisDraftItem {
@@ -403,6 +433,13 @@ export interface BuktiPengadaanOverride {
   rapatAgenda?: string;
   daftarHadirPeserta?: DaftarHadirPesertaEntry[];
   fotoKegiatanDataUrls?: string[];
+  // Dokumen tambahan khusus kode rekening 5.1.02.01.01.0052 & 5.1.02.01.01.0055 (Notula Rapat)
+  notulenPimpinan?: string;
+  notulenNotulis?: string;
+  notulenSusunanAcara?: string;
+  notulenUraianHasil?: string;
+  notulenKesimpulan?: string;
+  notulenTindakLanjut?: string;
 }
 
 export interface RealisasiStoreState {
@@ -415,6 +452,7 @@ export interface RealisasiStoreState {
   siDocOverrides?: Record<string, StandingInstructionDocOverride>;
   perencanaanDocOverrides?: Record<string, DokumenPerencanaanOverride>;
   buktiPengadaanOverrides?: Record<string, BuktiPengadaanOverride>;
+  daftarHadirTemplates?: DaftarHadirTemplate[];
   penerimaanDana?: PenerimaanDanaEntry[];
   tarikTunai?: TarikTunaiEntry[];
 }
@@ -428,6 +466,7 @@ export const EMPTY_REALISASI_STATE: RealisasiStoreState = {
   siDocOverrides: {},
   perencanaanDocOverrides: {},
   buktiPengadaanOverrides: {},
+  daftarHadirTemplates: [],
   penerimaanDana: [],
   tarikTunai: [],
 };

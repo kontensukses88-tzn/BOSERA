@@ -2,9 +2,12 @@ import React, { useMemo, useRef } from 'react';
 import { ImagePlus, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import {
   BuktiPengadaanOverride,
+  DaftarHadirPesertaEntry,
+  DaftarHadirTemplate,
   DokumenPerencanaanOverride,
   isHonorOrUpahTransaction,
   isKonsumsiTransaction,
+  isNotulenRapatTransaction,
   isUpahKerjaTransaction,
   RealisasiTransaction,
   RealisasiVendor,
@@ -22,6 +25,7 @@ import {
   buildDefaultDaftarHadirPeserta,
   DocDaftarHadirRapat,
   DocFotoKegiatan,
+  DocNotulenRapat,
   DocUndanganRapat,
   KonsumsiDocEditorPanel,
   resolveKonsumsiDocData,
@@ -70,6 +74,7 @@ export type BuktiPengadaanDocId =
   | 'DAFTAR_HONOR'
   | 'UNDANGAN_RAPAT'
   | 'DAFTAR_HADIR'
+  | 'NOTULEN_RAPAT'
   | 'FOTO_KEGIATAN';
 
 interface SuiteProps {
@@ -82,6 +87,9 @@ interface SuiteProps {
   isSiplahMode?: boolean;
   override?: BuktiPengadaanOverride;
   perencanaanOverride?: DokumenPerencanaanOverride;
+  daftarHadirTemplates?: DaftarHadirTemplate[];
+  onSaveDaftarHadirTemplate?: (nama: string, peserta: DaftarHadirPesertaEntry[]) => void;
+  onDeleteDaftarHadirTemplate?: (id: string) => void;
   showEditor: boolean;
   onToggleEditor: () => void;
   onChangeOverride: (next: BuktiPengadaanOverride) => void;
@@ -1856,6 +1864,9 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
   isSiplahMode = false,
   override,
   perencanaanOverride,
+  daftarHadirTemplates,
+  onSaveDaftarHadirTemplate,
+  onDeleteDaftarHadirTemplate,
   showEditor,
   onToggleEditor,
   onChangeOverride,
@@ -1882,6 +1893,10 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
   );
   const isKonsumsi = useMemo(
     () => isKonsumsiTransaction(transaction),
+    [transaction]
+  );
+  const isNotulenRapat = useMemo(
+    () => isNotulenRapatTransaction(transaction),
     [transaction]
   );
   const defaultDaftarHadir = useMemo(
@@ -1975,19 +1990,26 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
           {isSiplahMode && isKonsumsi ? (
             <>
               Format khusus <strong>Konsumsi (SIPLah)</strong>:{' '}
-              <strong>Dokumen Perencanaan, Undangan Rapat, Daftar Hadir, &amp; Foto Kegiatan</strong> · A4 Portrait Margin 1,5 cm.
+              <strong>
+                Dokumen Perencanaan, Undangan Rapat, Daftar Hadir
+                {isNotulenRapat ? ', Notula Rapat' : ''}, &amp; Foto Kegiatan
+              </strong>{' '}
+              · A4 Portrait Margin 1,5 cm.
             </>
           ) : isHonorOrUpah ? (
             <>
               Format khusus <strong>{isUpahOnly ? 'Upah Kerja' : 'Honor & Upah Kerja'}</strong>:{' '}
               <strong>Dokumen Perencanaan, Daftar Penerima (kolom Tanda Tangan), &amp; Kuitansi</strong>
-              {isKonsumsi ? ', + Undangan Rapat, Daftar Hadir & Foto Kegiatan' : ''} · A4 Portrait Margin 1,5 cm.
+              {isKonsumsi
+                ? `, + Undangan Rapat, Daftar Hadir${isNotulenRapat ? ', Notula Rapat' : ''} & Foto Kegiatan`
+                : ''}{' '}
+              · A4 Portrait Margin 1,5 cm.
             </>
           ) : (
             <>
               Format <strong>A4 Portrait · Margin 1,5 cm · Fit all columns on one page</strong>.
               {isKonsumsi
-                ? ' Termasuk bukti tambahan Konsumsi: Undangan Rapat, Daftar Hadir, & Foto Kegiatan.'
+                ? ` Termasuk bukti tambahan Konsumsi: Undangan Rapat, Daftar Hadir${isNotulenRapat ? ', Notula Rapat' : ''}, & Foto Kegiatan.`
                 : ' Data otomatis dari transaksi, vendor, dan profil sekolah.'}
             </>
           )}
@@ -2322,6 +2344,10 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
         <KonsumsiDocEditorPanel
           data={konsumsiData}
           defaultPeserta={defaultDaftarHadir}
+          showNotulenFields={isNotulenRapat}
+          templates={daftarHadirTemplates}
+          onSaveTemplate={onSaveDaftarHadirTemplate}
+          onDeleteTemplate={onDeleteDaftarHadirTemplate}
           onPatch={patch}
           onUploadPhotos={handleUploadFotoKegiatan}
         />
@@ -2347,6 +2373,9 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
             )}
             {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'DAFTAR_HADIR') && (
               <DocDaftarHadirRapat data={konsumsiData} />
+            )}
+            {isNotulenRapat && (activeDoc === 'ALL' || activeDoc === 'NOTULEN_RAPAT') && (
+              <DocNotulenRapat data={konsumsiData} />
             )}
             {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'FOTO_KEGIATAN') && (
               <DocFotoKegiatan
@@ -2387,6 +2416,9 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
             {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'DAFTAR_HADIR') && (
               <DocDaftarHadirRapat data={konsumsiData} />
             )}
+            {isNotulenRapat && (activeDoc === 'ALL' || activeDoc === 'NOTULEN_RAPAT') && (
+              <DocNotulenRapat data={konsumsiData} />
+            )}
             {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'FOTO_KEGIATAN') && (
               <DocFotoKegiatan
                 data={konsumsiData}
@@ -2416,6 +2448,9 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
             )}
             {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'DAFTAR_HADIR') && (
               <DocDaftarHadirRapat data={konsumsiData} />
+            )}
+            {isNotulenRapat && (activeDoc === 'ALL' || activeDoc === 'NOTULEN_RAPAT') && (
+              <DocNotulenRapat data={konsumsiData} />
             )}
             {isKonsumsi && (activeDoc === 'ALL' || activeDoc === 'FOTO_KEGIATAN') && (
               <DocFotoKegiatan

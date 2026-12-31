@@ -1,8 +1,9 @@
-import React, { useRef } from 'react';
-import { ImagePlus, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { BookmarkPlus, Check, ImagePlus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import {
   BuktiPengadaanOverride,
   DaftarHadirPesertaEntry,
+  DaftarHadirTemplate,
   RealisasiTransaction,
   StandingInstructionSettings,
 } from '../../types/realisasi';
@@ -37,6 +38,12 @@ export interface ResolvedKonsumsiDocData {
   rapatAgenda: string;
   peserta: DaftarHadirPesertaEntry[];
   fotoKegiatanDataUrls: string[];
+  notulenPimpinan: string;
+  notulenNotulis: string;
+  notulenSusunanAcara: string;
+  notulenUraianHasil: string;
+  notulenKesimpulan: string;
+  notulenTindakLanjut: string;
 }
 
 function buildDefaultAgenda(tx: RealisasiTransaction): string {
@@ -142,15 +149,49 @@ export function resolveKonsumsiDocData(
       ? override!.daftarHadirPeserta
       : buildDefaultDaftarHadirPeserta(siSettings, school, honorEntries);
 
+  const kepsekNama = (siSettings.kepsekNama || school.nama_kepsek || '-').trim();
+  const bendaharaNama = (siSettings.bendaharaNama || school.nama_bendahara || '-').trim();
+
+  const defaultSusunanAcara = [
+    '1. Pembukaan',
+    '2. Sambutan dan arahan Kepala Sekolah',
+    `3. Pembahasan agenda: ${defaultAgenda}`,
+    '4. Tanya jawab dan diskusi peserta rapat',
+    '5. Kesimpulan dan penutup',
+  ].join('\n');
+
+  const itemDescriptions = Array.from(
+    new Set(
+      (tx.items || [])
+        .map((it) => (it.uraianCustom || it.namaBarang || '').trim())
+        .filter(Boolean)
+    )
+  );
+  const itemSummaryText =
+    itemDescriptions.length > 0
+      ? ` termasuk dukungan kebutuhan kegiatan (${itemDescriptions.slice(0, 3).join(', ')}${itemDescriptions.length > 3 ? ', dan lainnya' : ''})`
+      : '';
+
+  const defaultUraianHasil = `Rapat dipimpin oleh ${kepsekNama} selaku Kepala ${namaSekolah}. Dalam pembahasan rapat koordinasi pelaksanaan program BOSP Tahun Anggaran ${tahun}, dibahas mengenai ${defaultAgenda}${itemSummaryText}. Peserta rapat menyampaikan masukan, evaluasi pelaksanaan kegiatan, serta langkah teknis agar kegiatan berjalan tertib, efektif, dan sesuai dengan ketentuan RKAS serta petunjuk teknis BOSP yang berlaku.`;
+
+  const defaultKesimpulan = [
+    `1. Seluruh peserta rapat menyepakati pelaksanaan kegiatan "${defaultAgenda}" sesuai dengan jadwal dan anggaran pada RKAS Tahun ${tahun}.`,
+    '2. Pelaksanaan dan administrasi pertanggungjawaban (SPJ) dilaksanakan secara tertib, transparan, dan tepat waktu oleh pengelola BOSP.',
+    '3. Koordinasi antar guru dan tenaga kependidikan terus ditingkatkan untuk mendukung kelancaran kegiatan.',
+  ].join('\n');
+
+  const defaultTindakLanjut =
+    'Hasil rapat segera ditindaklanjuti sesuai pembagian tugas masing-masing dan didokumentasikan sebagai bagian dari laporan pertanggungjawaban dana BOSP.';
+
   return {
     kabClean,
     namaSekolah,
     alamatSekolah,
     kota,
     tahun,
-    kepsekNama: (siSettings.kepsekNama || school.nama_kepsek || '-').trim(),
+    kepsekNama,
     kepsekNip: (siSettings.kepsekNip || school.nip_kepsek || '-').trim(),
-    bendaharaNama: (siSettings.bendaharaNama || school.nama_bendahara || '-').trim(),
+    bendaharaNama,
     bendaharaNip: (siSettings.bendaharaNip || school.nip_bendahara || '-').trim(),
     logoKiriDataUrl: siSettings.logoKiriDataUrl || '',
     logoKananDataUrl: siSettings.logoKananDataUrl || '',
@@ -173,6 +214,12 @@ export function resolveKonsumsiDocData(
     rapatAgenda: (override?.rapatAgenda ?? defaultAgenda).trim(),
     peserta,
     fotoKegiatanDataUrls: override?.fotoKegiatanDataUrls || [],
+    notulenPimpinan: (override?.notulenPimpinan ?? kepsekNama).trim(),
+    notulenNotulis: (override?.notulenNotulis ?? bendaharaNama).trim(),
+    notulenSusunanAcara: (override?.notulenSusunanAcara ?? defaultSusunanAcara).trim(),
+    notulenUraianHasil: (override?.notulenUraianHasil ?? defaultUraianHasil).trim(),
+    notulenKesimpulan: (override?.notulenKesimpulan ?? defaultKesimpulan).trim(),
+    notulenTindakLanjut: (override?.notulenTindakLanjut ?? defaultTindakLanjut).trim(),
   };
 }
 
@@ -397,7 +444,127 @@ export const DocDaftarHadirRapat: React.FC<{ data: ResolvedKonsumsiDocData }> = 
 );
 
 /* ------------------------------------------------------------------ */
-/* 3. FOTO KEGIATAN                                                   */
+/* 3. NOTULA RAPAT (KHUSUS KODE REKENING 5.1.02.01.01.0052 & 0055)   */
+/* ------------------------------------------------------------------ */
+export const DocNotulenRapat: React.FC<{ data: ResolvedKonsumsiDocData }> = ({ data }) => {
+  const jumlahHadir = data.peserta.filter((p) => (p.nama || '').trim().length > 0).length;
+  return (
+    <section className="doc-sheet doc-sheet-portrait bg-white text-black font-sans text-[9.5pt] leading-[1.45]">
+      <KopSuratKonsumsi data={data} />
+
+      {/* Judul */}
+      <div className="text-center font-bold uppercase underline text-[11.5pt] tracking-wide mb-4">
+        NOTULA RAPAT
+      </div>
+
+      {/* Identitas Rapat */}
+      <table className="border-collapse mb-4 text-[9.3pt] leading-[1.45] w-full">
+        <tbody>
+          <tr>
+            <td className="pr-4 py-0.5 font-semibold whitespace-nowrap align-top w-[150px]">
+              Hari / Tanggal
+            </td>
+            <td className="py-0.5 align-top">
+              : {data.rapatHariLabel}, {data.rapatTanggalFormatted}
+            </td>
+          </tr>
+          <tr>
+            <td className="pr-4 py-0.5 font-semibold whitespace-nowrap align-top">Waktu</td>
+            <td className="py-0.5 align-top">: {data.rapatWaktu}</td>
+          </tr>
+          <tr>
+            <td className="pr-4 py-0.5 font-semibold whitespace-nowrap align-top">Tempat</td>
+            <td className="py-0.5 align-top">: {data.rapatTempat}</td>
+          </tr>
+          <tr>
+            <td className="pr-4 py-0.5 font-semibold whitespace-nowrap align-top">
+              Agenda Rapat
+            </td>
+            <td className="py-0.5 align-top font-semibold">: {data.rapatAgenda}</td>
+          </tr>
+          <tr>
+            <td className="pr-4 py-0.5 font-semibold whitespace-nowrap align-top">
+              Pimpinan Rapat
+            </td>
+            <td className="py-0.5 align-top">: {data.notulenPimpinan}</td>
+          </tr>
+          <tr>
+            <td className="pr-4 py-0.5 font-semibold whitespace-nowrap align-top">Notulis</td>
+            <td className="py-0.5 align-top">: {data.notulenNotulis}</td>
+          </tr>
+          <tr>
+            <td className="pr-4 py-0.5 font-semibold whitespace-nowrap align-top">
+              Jumlah Peserta
+            </td>
+            <td className="py-0.5 align-top">
+              : {jumlahHadir > 0 ? `${jumlahHadir} orang (Daftar Hadir Terlampir)` : 'Daftar Hadir Terlampir'}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Isi Notula */}
+      <div className="space-y-3.5 text-[9.3pt] leading-[1.5]">
+        <div className="print-break-inside-avoid">
+          <div className="font-bold mb-1">A. Susunan Acara</div>
+          <div className="pl-5 whitespace-pre-line text-justify">
+            {data.notulenSusunanAcara}
+          </div>
+        </div>
+
+        <div className="print-break-inside-avoid">
+          <div className="font-bold mb-1">B. Uraian / Jalannya Rapat</div>
+          <div className="pl-5 whitespace-pre-line text-justify">
+            {data.notulenUraianHasil}
+          </div>
+        </div>
+
+        <div className="print-break-inside-avoid">
+          <div className="font-bold mb-1">C. Kesimpulan / Keputusan Rapat</div>
+          <div className="pl-5 whitespace-pre-line text-justify">
+            {data.notulenKesimpulan}
+          </div>
+        </div>
+
+        <div className="print-break-inside-avoid">
+          <div className="font-bold mb-1">D. Tindak Lanjut &amp; Penutup</div>
+          <div className="pl-5 whitespace-pre-line text-justify">
+            {data.notulenTindakLanjut}
+          </div>
+          <p className="pl-5 mt-2 text-justify">
+            Demikian notula rapat ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana
+            mestinya.
+          </p>
+        </div>
+      </div>
+
+      {/* Tanda Tangan */}
+      <div className="mt-10 grid grid-cols-2 gap-8 text-center text-[9.3pt] leading-[1.4] print-break-inside-avoid">
+        <div>
+          <div className="h-[18px]" />
+          <div>Mengetahui,</div>
+          <div>Pimpinan Rapat / Kepala Sekolah</div>
+          <div className="h-[58px]" />
+          <div className="font-bold underline">{data.kepsekNama}</div>
+          <div>NIP. {data.kepsekNip}</div>
+        </div>
+        <div>
+          <div>
+            {data.kota ? `${data.kota}, ` : ''}
+            {data.rapatTanggalFormatted}
+          </div>
+          <div>Notulis / Bendahara,</div>
+          <div className="h-[74px]" />
+          <div className="font-bold underline">{data.bendaharaNama}</div>
+          <div>NIP. {data.bendaharaNip}</div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* 4. FOTO KEGIATAN                                                   */
 /* ------------------------------------------------------------------ */
 export const DocFotoKegiatan: React.FC<{
   data: ResolvedKonsumsiDocData;
@@ -519,6 +686,10 @@ export const DocFotoKegiatan: React.FC<{
 interface KonsumsiDocEditorPanelProps {
   data: ResolvedKonsumsiDocData;
   defaultPeserta: DaftarHadirPesertaEntry[];
+  showNotulenFields?: boolean;
+  templates?: DaftarHadirTemplate[];
+  onSaveTemplate?: (nama: string, peserta: DaftarHadirPesertaEntry[]) => void;
+  onDeleteTemplate?: (id: string) => void;
   onPatch: (p: Partial<BuktiPengadaanOverride>) => void;
   onUploadPhotos: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
@@ -526,10 +697,90 @@ interface KonsumsiDocEditorPanelProps {
 export const KonsumsiDocEditorPanel: React.FC<KonsumsiDocEditorPanelProps> = ({
   data,
   defaultPeserta,
+  showNotulenFields = false,
+  templates = [],
+  onSaveTemplate,
+  onDeleteTemplate,
   onPatch,
   onUploadPhotos,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [showSaveTemplateForm, setShowSaveTemplateForm] = useState<boolean>(false);
+  const [templateNameInput, setTemplateNameInput] = useState<string>('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
+
+  const flashNotice = (msg: string) => {
+    setTemplateNotice(msg);
+    setTimeout(() => setTemplateNotice((cur) => (cur === msg ? null : cur)), 3000);
+  };
+
+  const activeTemplate =
+    templates.find((t) => t.id === selectedTemplateId) || templates[0] || null;
+
+  const clonePesertaList = (
+    list: DaftarHadirPesertaEntry[]
+  ): DaftarHadirPesertaEntry[] =>
+    list.map((p, idx) => ({
+      id: `peserta-${Date.now()}-${idx}`,
+      nama: p.nama || '',
+      jabatan: p.jabatan || '',
+    }));
+
+  const handleSaveCurrentAsTemplate = () => {
+    const cleanName = templateNameInput.trim();
+    if (!cleanName || !onSaveTemplate) return;
+    const validRows = data.peserta.filter(
+      (p) => (p.nama || '').trim().length > 0 || (p.jabatan || '').trim().length > 0
+    );
+    const payload = (validRows.length > 0 ? validRows : data.peserta).map((p, idx) => ({
+      id: `tpl-p-${Date.now()}-${idx}`,
+      nama: (p.nama || '').trim(),
+      jabatan: (p.jabatan || '').trim(),
+    }));
+    onSaveTemplate(cleanName, payload);
+    setTemplateNameInput('');
+    setShowSaveTemplateForm(false);
+    flashNotice(`Template "${cleanName}" tersimpan (${payload.length} baris).`);
+  };
+
+  const handleApplyTemplate = (mode: 'REPLACE' | 'APPEND') => {
+    if (!activeTemplate) return;
+    const cloned = clonePesertaList(activeTemplate.peserta);
+    if (mode === 'REPLACE') {
+      onPatch({ daftarHadirPeserta: cloned });
+      flashNotice(`Template "${activeTemplate.nama}" diterapkan.`);
+    } else {
+      const existingNames = new Set(
+        data.peserta.map((p) => (p.nama || '').trim().toLowerCase()).filter(Boolean)
+      );
+      const nonEmptyCurrent = data.peserta.filter(
+        (p) => (p.nama || '').trim().length > 0 || (p.jabatan || '').trim().length > 0
+      );
+      const additions = cloned.filter((p) => {
+        const key = (p.nama || '').trim().toLowerCase();
+        if (!key) return false;
+        if (existingNames.has(key)) return false;
+        existingNames.add(key);
+        return true;
+      });
+      if (additions.length === 0) {
+        flashNotice(`Semua peserta dari "${activeTemplate.nama}" sudah ada di daftar.`);
+        return;
+      }
+      onPatch({ daftarHadirPeserta: [...nonEmptyCurrent, ...additions] });
+      flashNotice(`${additions.length} peserta dari "${activeTemplate.nama}" ditambahkan.`);
+    }
+  };
+
+  const handleConfirmDeleteTemplate = (id: string, nama: string) => {
+    if (!onDeleteTemplate) return;
+    onDeleteTemplate(id);
+    setConfirmDeleteId(null);
+    if (selectedTemplateId === id) setSelectedTemplateId('');
+    flashNotice(`Template "${nama}" dihapus.`);
+  };
 
   const updatePeserta = (idx: number, field: 'nama' | 'jabatan', value: string) => {
     const next = data.peserta.map((p, i) => (i === idx ? { ...p, [field]: value } : p));
@@ -557,7 +808,8 @@ export const KonsumsiDocEditorPanel: React.FC<KonsumsiDocEditorPanelProps> = ({
     <div className="no-print p-4 bg-amber-50/60 border border-amber-200 rounded-lg space-y-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-semibold text-amber-950">
-          Pengaturan Dokumen Rapat &amp; Konsumsi (Undangan, Daftar Hadir, Foto Kegiatan)
+          Pengaturan Dokumen Rapat &amp; Konsumsi (Undangan, Daftar Hadir
+          {showNotulenFields ? ', Notula Rapat' : ''}, Foto Kegiatan)
         </div>
         <div className="flex items-center gap-2">
           <input
@@ -685,12 +937,29 @@ export const KonsumsiDocEditorPanel: React.FC<KonsumsiDocEditorPanelProps> = ({
       </div>
 
       {/* Daftar Peserta */}
-      <div className="pt-2 border-t border-amber-200/80 space-y-2">
+      <div className="pt-2 border-t border-amber-200/80 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-[11px] font-semibold text-slate-800">
             Peserta Daftar Hadir ({data.peserta.length} baris)
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onSaveTemplate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSaveTemplateForm((v) => !v);
+                  setConfirmDeleteId(null);
+                }}
+                className={`inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold rounded border transition-colors ${
+                  showSaveTemplateForm
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                }`}
+              >
+                <BookmarkPlus className="w-3.5 h-3.5" />
+                <span>Simpan Template</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={resetPeserta}
@@ -709,6 +978,131 @@ export const KonsumsiDocEditorPanel: React.FC<KonsumsiDocEditorPanelProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Form Simpan Template Baru */}
+        {showSaveTemplateForm && onSaveTemplate && (
+          <div className="flex flex-wrap items-center gap-2 p-2.5 bg-emerald-50 border border-emerald-200 rounded-md">
+            <input
+              type="text"
+              value={templateNameInput}
+              onChange={(e) => setTemplateNameInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSaveCurrentAsTemplate();
+                } else if (e.key === 'Escape') {
+                  setShowSaveTemplateForm(false);
+                }
+              }}
+              placeholder="Nama template (mis. Rapat Dewan Guru, Rapat Komite)..."
+              className="flex-1 min-w-[200px] h-7 px-2.5 bg-white border border-emerald-300 rounded text-[11px]"
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={handleSaveCurrentAsTemplate}
+              disabled={!templateNameInput.trim()}
+              className="inline-flex items-center gap-1 h-7 px-3 text-[11px] font-semibold text-white bg-emerald-700 rounded hover:bg-emerald-800 disabled:opacity-50"
+            >
+              <Check className="w-3 h-3" />
+              <span>Simpan</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSaveTemplateForm(false);
+                setTemplateNameInput('');
+              }}
+              className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 rounded hover:bg-slate-100"
+            >
+              <X className="w-3 h-3" />
+              <span>Batal</span>
+            </button>
+            <span className="w-full text-[10px] text-emerald-800">
+              Jika nama template sama dengan yang sudah ada, daftar peserta template tersebut akan diperbarui.
+            </span>
+          </div>
+        )}
+
+        {/* Bar Pilih & Terapkan Template Tersimpan */}
+        {templates.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 p-2 bg-white border border-amber-200 rounded-md">
+            <span className="text-[11px] font-medium text-slate-600 shrink-0">
+              Template:
+            </span>
+            <select
+              value={activeTemplate?.id || ''}
+              onChange={(e) => {
+                setSelectedTemplateId(e.target.value);
+                setConfirmDeleteId(null);
+              }}
+              className="flex-1 min-w-[180px] h-7 px-2 bg-slate-50 border border-slate-300 rounded text-[11px] text-slate-800"
+            >
+              {templates.map((tpl) => {
+                const filledCount = tpl.peserta.filter((p) => (p.nama || '').trim().length > 0).length;
+                return (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.nama} ({filledCount || tpl.peserta.length} peserta)
+                  </option>
+                );
+              })}
+            </select>
+            <button
+              type="button"
+              onClick={() => handleApplyTemplate('REPLACE')}
+              disabled={!activeTemplate}
+              title="Ganti seluruh daftar peserta saat ini dengan template"
+              className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold text-blue-900 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100"
+            >
+              <span>Pakai Template</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleApplyTemplate('APPEND')}
+              disabled={!activeTemplate}
+              title="Tambahkan peserta dari template ke daftar saat ini (hindari duplikat nama)"
+              className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium text-slate-700 bg-slate-50 border border-slate-300 rounded hover:bg-slate-100"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Tambahkan</span>
+            </button>
+            {onDeleteTemplate && activeTemplate && (
+              confirmDeleteId === activeTemplate.id ? (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmDeleteTemplate(activeTemplate.id, activeTemplate.nama)}
+                    className="h-7 px-2 text-[11px] font-semibold text-white bg-red-600 rounded hover:bg-red-700"
+                  >
+                    Hapus?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(null)}
+                    className="h-7 px-2 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 rounded hover:bg-slate-100"
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(activeTemplate.id)}
+                  title="Hapus template terpilih"
+                  className="p-1.5 text-red-600 hover:bg-red-50 rounded shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )
+            )}
+          </div>
+        )}
+
+        {templateNotice && (
+          <div className="text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1">
+            {templateNotice}
+          </div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
           {data.peserta.map((p, idx) => (
             <div key={p.id || `edit-p-${idx}`} className="flex items-center gap-1.5">
@@ -741,6 +1135,83 @@ export const KonsumsiDocEditorPanel: React.FC<KonsumsiDocEditorPanelProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Editor Notula Rapat (Khusus kode rekening 5.1.02.01.01.0052 & 0055) */}
+      {showNotulenFields && (
+        <div className="pt-3 border-t border-amber-200/80 space-y-2.5">
+          <div className="text-[11px] font-semibold text-amber-950">
+            Isi Notula Rapat (Khusus Kode Rekening 5.1.02.01.01.0052 &amp; 5.1.02.01.01.0055)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                Pimpinan Rapat
+              </label>
+              <input
+                type="text"
+                value={data.notulenPimpinan}
+                onChange={(e) => onPatch({ notulenPimpinan: e.target.value })}
+                className="w-full h-8 px-2 bg-white border border-slate-300 rounded text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                Notulis
+              </label>
+              <input
+                type="text"
+                value={data.notulenNotulis}
+                onChange={(e) => onPatch({ notulenNotulis: e.target.value })}
+                className="w-full h-8 px-2 bg-white border border-slate-300 rounded text-xs"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                A. Susunan Acara
+              </label>
+              <textarea
+                rows={4}
+                value={data.notulenSusunanAcara}
+                onChange={(e) => onPatch({ notulenSusunanAcara: e.target.value })}
+                className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-xs leading-relaxed"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                B. Uraian / Jalannya Rapat
+              </label>
+              <textarea
+                rows={4}
+                value={data.notulenUraianHasil}
+                onChange={(e) => onPatch({ notulenUraianHasil: e.target.value })}
+                className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-xs leading-relaxed"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                C. Kesimpulan / Keputusan Rapat
+              </label>
+              <textarea
+                rows={3}
+                value={data.notulenKesimpulan}
+                onChange={(e) => onPatch({ notulenKesimpulan: e.target.value })}
+                className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-xs leading-relaxed"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                D. Tindak Lanjut
+              </label>
+              <textarea
+                rows={2}
+                value={data.notulenTindakLanjut}
+                onChange={(e) => onPatch({ notulenTindakLanjut: e.target.value })}
+                className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-xs leading-relaxed"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

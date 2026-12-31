@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import {
   BuktiPengadaanOverride,
+  DaftarHadirPesertaEntry,
+  DaftarHadirTemplate,
   DEFAULT_JENIS_TRANSAKSI,
   DokumenPerencanaanOverride,
   EMPTY_REALISASI_STATE,
@@ -52,6 +54,7 @@ import {
   isHonorKodeKegiatan,
   isHonorOrUpahTransaction,
   isKonsumsiTransaction,
+  isNotulenRapatTransaction,
   isUpahKerjaTransaction,
   normalizeNoBuktiKey,
 } from '../types/realisasi';
@@ -300,6 +303,9 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
             siDocOverrides: saved.siDocOverrides || {},
             perencanaanDocOverrides: saved.perencanaanDocOverrides || {},
             buktiPengadaanOverrides: saved.buktiPengadaanOverrides || {},
+            daftarHadirTemplates: Array.isArray(saved.daftarHadirTemplates)
+              ? saved.daftarHadirTemplates
+              : [],
             penerimaanDana: Array.isArray(saved.penerimaanDana) ? saved.penerimaanDana : [],
             tarikTunai: Array.isArray(saved.tarikTunai) ? saved.tarikTunai : [],
           });
@@ -1127,6 +1133,44 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
         buktiPengadaanOverrides: nextMap,
       };
     });
+  };
+
+  const handleSaveDaftarHadirTemplate = (
+    nama: string,
+    peserta: DaftarHadirPesertaEntry[]
+  ) => {
+    const cleanName = nama.trim();
+    if (!cleanName) return;
+    const now = new Date().toISOString();
+    setStore((prev) => {
+      const existing = Array.isArray(prev.daftarHadirTemplates)
+        ? prev.daftarHadirTemplates
+        : [];
+      const idx = existing.findIndex(
+        (t) => t.nama.trim().toLowerCase() === cleanName.toLowerCase()
+      );
+      if (idx >= 0) {
+        const nextList = existing.map((t, i) =>
+          i === idx ? { ...t, nama: cleanName, peserta, updatedAt: now } : t
+        );
+        return { ...prev, daftarHadirTemplates: nextList };
+      }
+      const created: DaftarHadirTemplate = {
+        id: `dh-tpl-${Date.now()}`,
+        nama: cleanName,
+        peserta,
+        updatedAt: now,
+      };
+      return { ...prev, daftarHadirTemplates: [created, ...existing] };
+    });
+    showNotice(`Template daftar hadir "${cleanName}" berhasil disimpan.`);
+  };
+
+  const handleDeleteDaftarHadirTemplate = (id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      daftarHadirTemplates: (prev.daftarHadirTemplates || []).filter((t) => t.id !== id),
+    }));
   };
 
   const handleSavePenerimaanDana = (entry: PenerimaanDanaEntry, isEdit: boolean) => {
@@ -3342,24 +3386,32 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
         const isSiplahTx = (viewingTx.jenisTransaksi || '').toLowerCase().includes('siplah');
         const isHonorOrUpahTx = !isSiplahTx && isHonorOrUpahTransaction(viewingTx);
         const isKonsumsiTx = isKonsumsiTransaction(viewingTx);
+        const isNotulenRapatTx = isNotulenRapatTransaction(viewingTx);
         const isUpahOnlyTx =
           isHonorOrUpahTx &&
           isUpahKerjaTransaction(viewingTx) &&
           !(viewingTx.honorRecipients && viewingTx.honorRecipients.length > 0) &&
           !(viewingTx.jenisTransaksi || '').toLowerCase().includes('honor');
 
+        const baseTabCount = isSiplahTx ? 1 : isHonorOrUpahTx ? 3 : 7;
         const konsumsiExtraTabs: Array<{ id: BuktiPengadaanDocId; label: string }> = isKonsumsiTx
           ? [
-              { id: 'UNDANGAN_RAPAT', label: isSiplahTx ? '2. Undangan Rapat' : isHonorOrUpahTx ? '4. Undangan Rapat' : '8. Undangan Rapat' },
-              { id: 'DAFTAR_HADIR', label: isSiplahTx ? '3. Daftar Hadir Rapat' : isHonorOrUpahTx ? '5. Daftar Hadir Rapat' : '9. Daftar Hadir Rapat' },
-              { id: 'FOTO_KEGIATAN', label: isSiplahTx ? '4. Foto Kegiatan' : isHonorOrUpahTx ? '6. Foto Kegiatan' : '10. Foto Kegiatan' },
+              { id: 'UNDANGAN_RAPAT', label: `${baseTabCount + 1}. Undangan Rapat` },
+              { id: 'DAFTAR_HADIR', label: `${baseTabCount + 2}. Daftar Hadir Rapat` },
+              ...(isNotulenRapatTx
+                ? [{ id: 'NOTULEN_RAPAT' as BuktiPengadaanDocId, label: `${baseTabCount + 3}. Notula Rapat` }]
+                : []),
+              {
+                id: 'FOTO_KEGIATAN',
+                label: `${baseTabCount + (isNotulenRapatTx ? 4 : 3)}. Foto Kegiatan`,
+              },
             ]
           : [];
 
         const tabList: Array<{ id: BuktiPengadaanDocId; label: string }> = isSiplahTx
           ? isKonsumsiTx
             ? [
-                { id: 'ALL', label: 'Semua (4 Dokumen)' },
+                { id: 'ALL', label: `Semua (${baseTabCount + konsumsiExtraTabs.length} Dokumen)` },
                 { id: 'PERENCANAAN', label: '1. Dokumen Perencanaan' },
                 ...konsumsiExtraTabs,
               ]
@@ -3467,17 +3519,23 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
               {isSiplahTx && (
                 <span className="text-[11px] text-slate-600">
                   Transaksi <strong>SIPLah</strong>: bukti SP/BAST/Invoice/Kuitansi terbit resmi dari platform SIPLah
-                  {isKonsumsiTx ? ' + bukti rapat Konsumsi (Undangan, Daftar Hadir, Foto Kegiatan).' : '.'}
+                  {isKonsumsiTx
+                    ? ` + bukti rapat Konsumsi (Undangan, Daftar Hadir${isNotulenRapatTx ? ', Notula Rapat' : ''}, Foto Kegiatan).`
+                    : '.'}
                 </span>
               )}
               {isHonorOrUpahTx && (
                 <span className="text-[11px] text-slate-600">
-                  Khusus <strong>{isUpahOnlyTx ? 'Upah Kerja' : 'Honor & Upah Kerja'}</strong>: Dokumen Perencanaan, Daftar Penerima (TTD), & Kuitansi.
+                  Khusus <strong>{isUpahOnlyTx ? 'Upah Kerja' : 'Honor & Upah Kerja'}</strong>: Dokumen Perencanaan, Daftar Penerima (TTD), &amp; Kuitansi
+                  {isKonsumsiTx
+                    ? ` + Undangan, Daftar Hadir${isNotulenRapatTx ? ', Notula Rapat' : ''}, & Foto Kegiatan`
+                    : ''}.
                 </span>
               )}
               {!isSiplahTx && !isHonorOrUpahTx && isKonsumsiTx && (
                 <span className="text-[11px] text-amber-800 font-medium">
-                  Transaksi <strong>Konsumsi</strong>: dilengkapi Undangan Rapat, Daftar Hadir Rapat, &amp; Foto Kegiatan.
+                  Transaksi <strong>Konsumsi</strong>: dilengkapi Undangan Rapat, Daftar Hadir Rapat
+                  {isNotulenRapatTx ? ', Notula Rapat' : ''}, &amp; Foto Kegiatan.
                 </span>
               )}
             </div>
@@ -3494,6 +3552,9 @@ export const RealisasiAnggaranView: React.FC<RealisasiAnggaranViewProps> = ({
                   isSiplahMode={isSiplahTx}
                   override={store.buktiPengadaanOverrides?.[viewingTx.id]}
                   perencanaanOverride={store.perencanaanDocOverrides?.[viewingTx.id]}
+                  daftarHadirTemplates={store.daftarHadirTemplates || []}
+                  onSaveDaftarHadirTemplate={handleSaveDaftarHadirTemplate}
+                  onDeleteDaftarHadirTemplate={handleDeleteDaftarHadirTemplate}
                   showEditor={showBuktiEditor}
                   onToggleEditor={() => setShowBuktiEditor((v) => !v)}
                   onChangeOverride={(next) => handleSaveBuktiOverride(viewingTx.id, next)}
