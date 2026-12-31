@@ -226,7 +226,7 @@ export function resolveKonsumsiDocData(
 /* ------------------------------------------------------------------ */
 /* SHARED KOP SURAT                                                   */
 /* ------------------------------------------------------------------ */
-const KopSuratKonsumsi: React.FC<{ data: ResolvedKonsumsiDocData }> = ({ data }) => (
+export const KopSuratKonsumsi: React.FC<{ data: ResolvedKonsumsiDocData }> = ({ data }) => (
   <div className="flex items-center justify-between gap-3 pb-2 border-b-[2.5px] border-black mb-4">
     <div className="w-[64px] h-[64px] shrink-0 flex items-center justify-center">
       <KabupatenLogo customLogoUrl={data.logoKiriDataUrl} sizePx={60} />

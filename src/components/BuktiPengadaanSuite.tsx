@@ -28,7 +28,9 @@ import {
   DocNotulenRapat,
   DocUndanganRapat,
   KonsumsiDocEditorPanel,
+  KopSuratKonsumsi,
   resolveKonsumsiDocData,
+  ResolvedKonsumsiDocData,
 } from './dokumen/DokumenKonsumsiPages';
 
 const MONTH_NAMES_HONOR = [
@@ -1603,7 +1605,8 @@ const DocDaftarPenerimaHonor: React.FC<{
   data: ResolvedBuktiData;
   tx: RealisasiTransaction;
   isUpahOnly: boolean;
-}> = ({ data, tx, isUpahOnly }) => {
+  kopData: ResolvedKonsumsiDocData;
+}> = ({ data, tx, isUpahOnly, kopData }) => {
   const honorRecipients = Array.isArray(tx.honorRecipients) ? tx.honorRecipients : [];
   const hasExplicitRecipients = honorRecipients.length > 0;
 
@@ -1696,15 +1699,12 @@ const DocDaftarPenerimaHonor: React.FC<{
 
   return (
     <section className="doc-sheet doc-sheet-portrait bg-white text-black font-sans text-[8.4pt] leading-[1.35]">
-      {/* Kop / Header */}
-      <div className="text-center pb-2.5 border-b-2 border-black mb-4">
-        <div className="text-[11pt] font-extrabold uppercase tracking-wide">
-          {data.satdikNama}
-        </div>
-        {data.satdikAlamat && data.satdikAlamat !== '-' && (
-          <div className="text-[7.6pt] text-slate-700 mt-0.5">{data.satdikAlamat}</div>
-        )}
-        <div className="text-[12.5pt] font-extrabold uppercase tracking-wider mt-3">
+      {/* Kop Surat Resmi */}
+      <KopSuratKonsumsi data={kopData} />
+
+      {/* Judul Dokumen */}
+      <div className="text-center mb-4">
+        <div className="text-[12pt] font-extrabold uppercase tracking-wider underline">
           {titleText}
         </div>
         <div className="text-[8.2pt] font-medium mt-0.5">
@@ -2401,6 +2401,7 @@ export const BuktiPengadaanSuite: React.FC<SuiteProps> = ({
                 data={data}
                 tx={transaction}
                 isUpahOnly={isUpahOnly}
+                kopData={konsumsiData}
               />
             )}
             {(activeDoc === 'ALL' || activeDoc === 'KUITANSI') && (
